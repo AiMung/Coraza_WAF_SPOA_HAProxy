@@ -12,6 +12,7 @@ import TelegramSettings from './pages/TelegramSettings';
 import Settings from './pages/Settings';
 import ErrorBoundary from './components/ErrorBoundary';
 import { wafApi, WS_URL } from './api/client';
+import { useLanguage } from './i18n/LanguageContext';
 
 
 
@@ -138,7 +139,11 @@ export default function App() {
 
     const connectWS = () => {
       socket = new WebSocket(WS_URL);
+      socket.onopen = () => {
+        setWsConnected(true);
+      };
       socket.onmessage = (event) => {
+        setWsConnected(true);
         try {
           const msg = JSON.parse(event.data);
 
@@ -327,15 +332,17 @@ const isValidIPOrCIDR = (val) => {
     }
   };
 
+  const { t } = useLanguage();
+
   const pageTitles = {
-    overview: 'Range Overview · SOC Command Center',
-    website: 'Protected Virtual Hosts',
-    logs: 'Interception Logs · Threat Forensics',
-    'ip-control': 'IP Access Control',
-    rules: 'OWASP CRS & Custom Rules',
-    bot: 'Anti-Bot Challenge',
-    telegram: 'Telegram Alert Dispatcher',
-    settings: 'Engine Settings',
+    overview: t('hdr_title_overview'),
+    website: t('hdr_title_website'),
+    logs: t('hdr_title_logs'),
+    'ip-control': t('hdr_title_ip_control'),
+    rules: t('hdr_title_rules'),
+    bot: t('hdr_title_bot'),
+    telegram: t('hdr_title_telegram'),
+    settings: t('hdr_title_settings'),
   };
 
   return (

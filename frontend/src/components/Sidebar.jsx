@@ -1,15 +1,18 @@
 import React from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
+  const { t } = useLanguage();
+
   const navItems = [
-    { id: 'overview', icon: 'fa-solid fa-house', label: 'Overview' },
-    { id: 'website', icon: 'fa-solid fa-globe', label: 'Website' },
-    { id: 'logs', icon: 'fa-solid fa-file-shield', label: 'Interception log', badge: totalBlocked },
-    { id: 'ip-control', icon: 'fa-solid fa-user-shield', label: 'Black/white list' },
-    { id: 'rules', icon: 'fa-solid fa-pen-ruler', label: 'Custom rules' },
-    { id: 'bot', icon: 'fa-solid fa-robot', label: 'Chống CC & Bot' },
-    { id: 'telegram', icon: 'fa-brands fa-telegram', label: 'Telegram' },
-    { id: 'settings', icon: 'fa-solid fa-gear', label: 'Settings' },
+    { id: 'overview', icon: 'fa-solid fa-house', label: t('nav_overview') },
+    { id: 'website', icon: 'fa-solid fa-globe', label: t('nav_website') },
+    { id: 'logs', icon: 'fa-solid fa-file-shield', label: t('nav_logs'), badge: totalBlocked },
+    { id: 'ip-control', icon: 'fa-solid fa-user-shield', label: t('nav_ip_control') },
+    { id: 'rules', icon: 'fa-solid fa-pen-ruler', label: t('nav_rules') },
+    { id: 'bot', icon: 'fa-solid fa-robot', label: t('nav_bot') },
+    { id: 'telegram', icon: 'fa-brands fa-telegram', label: t('nav_telegram') },
+    { id: 'settings', icon: 'fa-solid fa-gear', label: t('nav_settings') },
   ];
 
   return (
@@ -41,7 +44,7 @@ export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
 
         <button className="nav-link logout-link" onClick={() => window.location.reload()}>
           <i className="fa-solid fa-arrow-right-from-bracket"></i>
-          <span>Log out</span>
+          <span>{t('nav_logout')}</span>
         </button>
       </nav>
     </aside>

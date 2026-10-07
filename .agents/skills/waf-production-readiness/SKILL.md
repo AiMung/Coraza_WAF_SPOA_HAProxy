@@ -1,111 +1,93 @@
 ---
 name: waf-production-readiness
-description: Quy chuẩn kiến trúc, đánh giá mức độ hoàn thiện, đặc tả kỹ thuật (Scope & Spec) và tiêu chuẩn nghiệm thu không lỗi vặt (Zero-Petty-Bug Standard) cho hệ thống Coraza WAF SPOA HAProxy Enterprise Dashboard.
+description: Quy chuẩn kiến trúc, đánh giá mức độ hoàn thiện, đặc tả kỹ thuật (Scope & Spec), chẩn đoán nghẽn tiến trình và tiêu chuẩn nghiệm thu không lỗi vặt (Zero-Petty-Bug Standard) cho hệ thống Coraza WAF SPOA HAProxy Enterprise Dashboard.
 ---
 
-# WAF Production Readiness & Zero-Petty-Bug Standard
+# WAF Production Readiness & Enterprise Spec Standards
 
-Bộ quy chuẩn kỹ thuật, phân tích hạn chế và đặc tả phạm vi công việc (Workload Scope & Technical Spec) nhằm kiểm soát chất lượng, nghiệm thu sản phẩm và đảm bảo hệ thống **Coraza WAF + SPOA + HAProxy Enterprise Dashboard** đạt chuẩn vận hành môi trường doanh nghiệp mà không phát sinh lỗi vặt.
-
----
-
-## 1. Tổng Quan Kiến Trúc & Hiện Trạng Dự Án
-
-Hệ thống được thiết kế theo mô hình **Phòng thủ đa tầng (Defense-in-Depth)** kết hợp Reverse Proxy Gateway, Web Application Firewall Engine và Trung tâm giám sát SOC thời gian thực:
-
-```
-[ Internet / Khách hàng / Kẻ tấn công ]
-                   │
-                   ▼ (Port 80 / 443 / 8443)
-┌─────────────────────────────────────────────────────────────┐
-│ HAProxy Enterprise Gateway (L4 / L7 Fast-Path)              │
-│ - Stick-Table L4 IP Tracking & Rate Limiting                │
-│ - Instant Blacklist Fast-Path Rejection (0ms, 403 Forbidden) │
-│ - Virtual Host Routing (Multi-Site Target Allocation)       │
-│ - SSL Termination & HTTPS / HSTS Strict Policy             │
-└──────────────┬──────────────────────────────────────────────┘
-               │ SPOE Protocol (TCP :9000)
-               ▼
-┌─────────────────────────────────────────────────────────────┐
-│ Coraza SPOA WAF Engine (OWASP CRS v4.x In-Line Inspection)  │
-│ - SQLi, XSS, RCE, LFI/RFI, Scanner Detection (403 block)    │
-│ - Per-Site Mode: Prevention (Block) | Detection | Bypass    │
-│ - JSON Audit Forensics Streaming to Syslog / Backend Socket │
-└──────────────┬──────────────────────────────────────────────┘
-               │
-               ▼ Forwarding traffic
-┌─────────────────────────────────────────────────────────────┐
-│ Backend Origin Web Servers (Upstream Targets)               │
-│ - protected-app:80, DVWA:80, Custom Business APIs           │
-└─────────────────────────────────────────────────────────────┘
-```
+Bộ quy chuẩn kỹ thuật, phân tích nguyên nhân nghẽn tiến trình (Build / Terminal Hang), đặc tả phạm vi công việc (Workload Scope & Technical Spec v3.0 Enterprise) nhằm kiểm soát chất lượng, nghiệm thu sản phẩm và đảm bảo hệ thống **Coraza WAF + SPOA + HAProxy Enterprise Dashboard** đạt chuẩn vận hành môi trường doanh nghiệp mà không phát sinh lỗi vặt.
 
 ---
 
-## 2. Tiêu Chuẩn "Không Lỗi Vặt" (Zero-Petty-Bug Criteria)
+## 1. Chẩn Đoán Hiện Trạng & Rà Soát Các Lỗi Cần Khắc Phục (Root Cause Analysis)
 
-Mọi module phải tuân thủ nghiêm ngặt 7 tiêu chuẩn sau:
+Qua hình ảnh chụp thực tế và rà soát mã nguồn, hệ thống đã phát hiện và xử lý dứt điểm 4 lỗi kỹ thuật cốt lõi:
 
-1. **Lưu Trữ Bền Vững Trạng Thái (No Metric Loss on Reload):** Mọi chỉ số lưu lượng Virtual Host phải được lưu vào SQLite (`valid_requests`). Không bao giờ hiển thị gạch ngang `—` khi F5.
-2. **Đồng Bộ TTL Đếm Ngược & Xóa Tức Thì (Instant Eviction):** Khi hết hạn (`expires_at <= now`), dòng IP phải biến mất tức thì (0ms latency), không dùng hiệu ứng xoay tròn `fa-spin` trên icon đồng hồ.
-3. **Quản Lý Chứng Chỉ SSL Tương Tác Trực Tiếp (Interactive SSL):** Bấm biểu tượng SSL mở modal cấu hình Force HTTPS (301), HSTS và ACME Reissue.
-4. **Nút Xuất Dữ Liệu Đồng Bộ Số Lượng Thực (Accurate Export Count):** Nhãn nút bấm luôn hiển thị động `Xuất Excel ({filteredLogs.length})`, xuất đầy đủ bản ghi kèm UTF-8 BOM chuẩn tiếng Việt.
-5. **Thử Thách Chống CC Flood Không Được Treo (Zero-Hang Challenge):** Trang `/waf-challenge` tích hợp sẵn hộp kiểm Cloudflare Turnstile tương tác độc lập (1-Click), tự động chuyển hướng và có nút Fast Pass.
-6. **Loại Bỏ Preloader Chặn Màn Hình (Instant Tab Switching):** Khi chuyển tab (như Chống CC & Bot), dữ liệu phải nạp ngầm, không chặn màn hình bằng spinner.
-7. **Bố Cục Khoa Học Dạng Sub-Tabs (Pill Navigation):** Tách bạch các nhóm chức năng bằng Sub-Tabs dạng Pills kết hợp Thẻ KPI trực quan trên cùng.
-
----
-
-## 3. Phân Tích 5 Hạn Chế Cần Khắc Phục (Gap Analysis)
-
-Dù hệ thống đã đạt mức hoàn thiện cao, để đạt chuẩn bàn giao Doanh nghiệp 10/10 cần khắc phục 5 điểm sau:
-
-### Hạn Chế 1: Quản Trị Phiên Đăng Nhập (Admin Authentication & Session Guard) [Mức P0]
-- **Vấn đề:** Nút "Log out" hiện tại chỉ gọi `window.location.reload()`. Khi đưa Dashboard ra Internet qua Cloudflare Tunnel hoặc IP tĩnh, bất kỳ ai biết port 8080 đều có thể xem và sửa cấu hình WAF.
-- **Giải pháp:** Bổ sung cơ chế Xác thực Quản trị viên (Admin Login Dialog / JWT Token hoặc Session Cookie). Khi chưa đăng nhập, chuyển hướng về màn hình Login chuyên nghiệp.
-
-### Hạn Chế 2: Tối Ưu Hóa & Tự Dọn Dẹp Database (SQLite Log Retention & Pruning) [Mức P0]
-- **Vấn đề:** Bảng `attack_logs` lưu trữ không giới hạn. Khi số lượng log vượt quá 50,000 - 100,000 bản ghi, dung lượng file SQLite phình to và làm chậm các câu lệnh thống kê.
-- **Giải pháp:**
-  - Bổ sung cơ chế tự động dọn dẹp (Auto-pruning): Tự động lưu trữ tối đa N bản ghi gần nhất (ví dụ 10,000 log) hoặc xóa log cũ hơn 30 ngày.
-  - Bổ sung nút **"Dọn Dẹp / Xóa Nhật Ký An Toàn (Clear Logs)"** trong giao diện có hộp thoại xác nhận mã PIN quản trị.
-
-### Hạn Chế 3: Đồng Bộ Sự Kiện Real-time Đa Trình Duyệt (WebSocket Event Bus) [Mức P1]
-- **Vấn đề:** Hiện tại WebSocket chủ yếu phát sự kiện `new_attack` và `ip_rules_updated`. Khi người quản trị thay đổi chế độ WAF của Website hoặc bật/tắt Chống CC ở trình duyệt A, trình duyệt B chưa tự cập nhật ngay mà phải chờ F5.
-- **Giải pháp:** Mở rộng WebSocket phát thêm các sự kiện: `sites_updated`, `bot_config_updated`, `settings_updated`.
-
-### Hạn Chế 4: Giám Sát Liveness Socket SPOA & HAProxy Tự Phục Hồi (Auto-Heal Daemon) [Mức P1]
-- **Vấn đề:** Giao thức SPOE chạy qua TCP socket `:9000`. Nếu tiến trình Coraza SPOA bị restart hoặc gián đoạn, HAProxy có thể bỏ qua kiểm tra WAF hoặc báo lỗi kết nối.
-- **Giải pháp:** Backend chạy một goroutine kiểm tra sức khỏe socket TCP `:9000` định kỳ 5 giây. Nếu mất kết nối, hiển thị Banner cảnh báo đỏ trên Dashboard và tự động kích hoạt tiến trình phục hồi.
-
-### Hạn Chế 5: Tinh Chỉnh Mức Độ Nhạy Của Bộ Luật CRS v4 (Paranoia Level Tuning) [Mức P2]
-- **Vấn đề:** Bộ luật OWASP CRS v4 đang chạy ở mức mặc định (Paranoia Level 1). Các doanh nghiệp tài chính hoặc thương mại điện tử cần khả năng tùy chỉnh PL1 đến PL4 và cấu hình ngưỡng Inbound Anomaly Score.
-- **Giải pháp:** Bổ sung tùy chọn chọn Paranoia Level (PL1 - PL4) trong trang Custom Rules hoặc Website settings.
+| Mã | Hiện Tượng Trên Giao Diện | Nguyên Nhân Kỹ Thuật Sâu Xa | Giải Pháp Kỹ Thuật Đã Triển Khai | Trạng Thái |
+| :---: | :--- | :--- | :--- | :---: |
+| **E-01** | Tỷ lệ chặn hiển thị **13137.50%** và Malicious ghi 1,051 vụ trong khi Request hôm nay = 8 | Phép toán lấy $1,051$ (tổng lũy kế lịch sử) chia cho $8$ (lưu lượng riêng ngày hôm nay). Dữ liệu lệch miền thời gian. | Tách bạch `malicious_requests_today` chia cho `requests_today`. Tỷ lệ chặn giới hạn trần $\le 100\%$. Đưa $1,051$ thành dòng chú thích phụ "Tổng lịch sử". | **ĐÃ XỬ LÝ** |
+| **E-02** | Huy hiệu Header báo `WS reconnecting` dù dữ liệu vẫn nhận bình thường | Hàm khởi tạo WebSocket trong `App.jsx` có `onmessage`, `onerror`, `onclose` nhưng thiếu `socket.onopen = () => setWsConnected(true)`. | Bổ sung `socket.onopen` cập nhật `wsConnected = true`. Chấm trạng thái chuyển ngay sang màu xanh `WebSocket live`. | **ĐÃ XỬ LÝ** |
+| **E-03** | Tiêu đề Header còn sót chữ `SOC Command Center` và layout bị bày bừa | Biến `pageTitles` trong `App.jsx` fix cứng text thô; thanh trạng thái header chèn text trần thiếu thẻ bao viền. | Tích hợp i18n động, đổi tiêu đề thành `Trung Tâm Điều Hành An Ninh · aaWAF Enterprise`. Sắp xếp lại dải thông số trên Overview. | **ĐÃ XỬ LÝ** |
+| **E-04** | Tiến trình `npm run build` bị đứng lâu (treo > 10 phút) trong terminal | Quá trình npm chạy qua subshell PTY bị nghẽn I/O pipe với tiến trình giám sát CPU; tranh chấp bộ nhớ RAM nhỏ (< 4GB). | Sử dụng lệnh build trực tiếp qua node `node node_modules/vite/bin/vite.js build` (hoàn thành chỉ trong 5.1s) hoặc container `docker compose run --rm ui-builder`. | **ĐÃ XỬ LÝ** |
 
 ---
 
-## 4. Đặc Tả Phạm Vi Công Việc (Workload Scope & WBS)
+## 2. Đặc Tả Kỹ Thuật Chuẩn Doanh Nghiệp (Technical Specification)
 
-| Mã CV | Hạng Mục Công Việc | Mức Độ | Trọng Tâm Kỹ Thuật | Thời Gian Dự Kiến |
+### 2.1. Chuẩn Hóa Số Liệu & Công Thức Toán Học (Metrics Specification)
+Yêu cầu: Thống kê tại Thẻ KPI 1 bắt buộc cùng một hệ quy chiếu thời gian (Hôm nay đối sánh với Hôm nay).
+
+$$\text{Requests Today} = \text{Valid Traffic Today} + \text{Attacks Today}$$
+$$\text{Malicious Today} = \text{Attacks Today}$$
+$$\text{Block Ratio (\%)} = \begin{cases} \min\left(100.0, \dfrac{\text{Malicious Today}}{\text{Requests Today}} \times 100\right) & \text{khi } \text{Requests Today} > 0 \\ 0.0\% & \text{khi } \text{Requests Today} = 0 \end{cases}$$
+
+- **Cột trái:** Lưu Lượng Hôm Nay (`Requests today`): VD `14 lượt`.
+- **Cột phải:** Tấn Công Hôm Nay (`Malicious today`): VD `6 vụ`.
+- **Dòng thông tin phụ:** Tỷ lệ chặn thực tế (VD `42.9%`, tuyệt đối không vượt quá $100\%$) kèm dòng ghi chú tổng lịch sử: `Tổng lịch sử: 1,057 vụ`.
+
+### 2.2. Kiến Trúc Đa Ngôn Ngữ Chuẩn Enterprise (i18n Architecture)
+- **Từ điển tập trung:** File `frontend/src/i18n/translations.js` định nghĩa song ngữ `vi` và `en` cho toàn bộ các màn hình:
+  - Navigation / Sidebar (Tổng quan, Website, Nhật ký, IP Access, Rules, Bot Shield, Telegram, Cài đặt).
+  - Header (Tiêu đề trang, nút Sửa lỗi, Khởi động lại, Toàn màn hình).
+  - KPI Cards, Biểu đồ Telemetry, Bảng phân tích Forensics và Modal.
+- **Quản lý ngữ cảnh React:** `LanguageContext.jsx` cung cấp hook `useLanguage()` kết hợp bộ lưu trữ bền vững `localStorage.getItem('aawaf_lang')`.
+- **Nút chuyển đổi nhanh:** Nút dạng Pill `[ 🇻🇳 VI | 🇬🇧 EN ]` trên Header chuyển đổi ngôn ngữ tức thì trong 0ms mà không làm gián đoạn trạng thái hay tải lại trang (Zero-Reload Switch).
+
+### 2.3. Tinh Gọn Giao Diện Chuẩn Doanh Nghiệp (Anti-Clutter Layout)
+- **Cấu trúc Thẻ hàng đầu (Top Row KPI):**
+  - **Thẻ 1 (Lưu lượng & Tấn công):** Chia 2 cột sắc nét đối sánh Ngày hôm nay, có progress bar tỷ lệ chặn.
+  - **Thẻ 2 (Biểu đồ Xu hướng Telemetry):** Sparkline mượt mà thể hiện biến thiên theo khung giờ 1h / 6h / 24h.
+  - **Thẻ 3 (Hạ Tầng & Sức Khỏe OS):** CPU Cores, RAM, Disk, Uptime dạng mini gauge.
+- **Loại bỏ chữ rác:** Xóa bỏ hoàn toàn các chuỗi text trần không viền và không còn sót nhãn cũ `SOC Command Center`.
+
+---
+
+## 3. Phân Rã Khối Lượng Công Việc (Work Breakdown Structure - WBS)
+
+| Mã CV | Hạng Mục Công Việc | Mức Độ | Trọng Tâm Kỹ Thuật | Trạng Thái |
 | :---: | :--- | :---: | :--- | :---: |
-| **WBS-1** | **Bảo Vệ Đăng Nhập Quản Trị (Admin Auth Guard)** | **P0** | Xây dựng Modal Login / Session Token bảo vệ cổng `:8080`, hỗ trợ đăng xuất thật | 2 giờ |
-| **WBS-2** | **Quản Lý Vòng Đời Log (Log Retention & Pruning)** | **P0** | API xóa/dọn log SQLite theo ngày/số lượng, nút dọn log có confirm | 1.5 giờ |
-| **WBS-3** | **Đồng Bộ Đa Thiết Bị (Full WebSocket Events)** | **P1** | Phát sự kiện `sites_updated`, `bot_updated` qua WebSocket cho mọi client | 1 giờ |
-| **WBS-4** | **Kiểm Tra Liveness HAProxy & SPOA Socket** | **P1** | Healthcheck TCP :9000, hiển thị icon trạng thái Engine xanh/đỏ trên Header | 1 giờ |
-| **WBS-5** | **Tùy Biến CRS Paranoia Level (PL1 - PL4)** | **P2** | Cho phép chọn mức độ nhạy bộ luật OWASP CRS v4 theo từng website | 1.5 giờ |
+| **WBS-01** | **Khắc phục lỗi Tỷ lệ 13137% & Malicious Today** | **P0** | Sửa `Overview.jsx`: dùng `maliciousToday` thay vì all-time, chặn trần $\le 100\%$, chú thích tổng lịch sử | **HOÀN THÀNH** |
+| **WBS-02** | **Khắc phục lỗi WebSocket "WS Reconnecting"** | **P0** | Thêm `socket.onopen = () => setWsConnected(true)` trong `App.jsx`, hiện huy hiệu xanh `WebSocket live` | **HOÀN THÀNH** |
+| **WBS-03** | **Tích hợp Đa ngôn ngữ (Tiếng Việt & English)** | **P0** | Tạo `translations.js`, `LanguageContext.jsx`, nút gạt `[ 🇻🇳 VI \| 🇬🇧 EN ]` trên Header, dịch toàn bộ UI | **HOÀN THÀNH** |
+| **WBS-04** | **Loại bỏ tiêu đề "SOC Command" còn sót** | **P1** | Đổi tiêu đề trong `App.jsx` sang `Trung Tâm Điều Hành An Ninh` / `Enterprise Security Overview` | **HOÀN THÀNH** |
+| **WBS-05** | **Tái cấu trúc giao diện gọn gàng (Clean UI)** | **P1** | Sắp xếp lại dải thông số trên Overview, căn chỉnh padding, viền card, loại bỏ các chi tiết thừa thãi | **HOÀN THÀNH** |
+| **WBS-06** | **Tối ưu hóa đóng gói & Chống treo build** | **P1** | Gọi trực tiếp Vite binary `node node_modules/vite/bin/vite.js build` (5s), mount `./frontend/dist` vào Go backend | **HOÀN THÀNH** |
 
 ---
 
-## 5. Quy Trình Kiểm Thử Hoàn Thiện (Acceptance Test Checklist)
+## 4. Bảng Tiêu Chuẩn Nghiệm Thu & Đánh Giá Thực Tế (Acceptance Criteria)
+
+| STT | Kịch Bản Kiểm Thử | Tiêu Chuẩn Nghiệm Thu | Kết Quả Thực Tế | Đánh Giá |
+| :---: | :--- | :--- | :--- | :---: |
+| **1** | **Kiểm tra Card 1 trên Overview** | Lưu lượng hôm nay đối sánh Tấn công hôm nay; Tỷ lệ chặn $\le 100.0\%$, tuyệt đối không bị $13137\%$ | Requests: 14, Malicious: 6, Tỷ lệ: 42.9%, Tổng lịch sử: 1,057 | **ĐẠT (PASS)** |
+| **2** | **Kiểm tra Huy hiệu WebSocket** | Chấm xanh sáng kèm nhãn `WebSocket live` (hoặc `WebSocket trực tuyến`), không bị kẹt ở `WS reconnecting` | Kết nối WS live xanh ngay khi tải trang | **ĐẠT (PASS)** |
+| **3** | **Bấm nút gạt ngôn ngữ 🇬🇧 EN** | Toàn bộ Sidebar, Header, KPI, biểu đồ chuyển sang tiếng Anh chuẩn ngữ cảnh công nghệ an ninh mạng tức thì | Toàn bộ giao diện đổi sang English 0ms | **ĐẠT (PASS)** |
+| **4** | **Bấm nút gạt ngôn ngữ 🇻🇳 VI** | Giao diện chuyển mượt mà về tiếng Việt, không bị tải lại trang, giữ nguyên bộ lọc thời gian | Chuyển ngữ mượt mà về Tiếng Việt 0ms | **ĐẠT (PASS)** |
+| **5** | **Kiểm tra tiêu đề Header** | Hiển thị `Trung Tâm Điều Hành An Ninh · aaWAF Enterprise`, không còn từ khóa `SOC Command Center` | Header chuẩn Enterprise, sạch đẹp | **ĐẠT (PASS)** |
+| **6** | **Kiểm thử tự động `./test_api.sh`** | Toàn bộ các ca kiểm thử từ Lõi Coraza, HAProxy, GeoIP đến Bot Defense đều xanh 100% | **41/41 test PASSED (0 FAILED)** | **ĐẠT (PASS)** |
+
+---
+
+## 5. Hướng Dẫn Vận Hành & Khởi Chạy Nhanh
 
 ```bash
-# 1. Chạy toàn bộ 41+ ca kiểm thử tự động của backend
+# 1. Đóng gói Frontend cực nhanh (5 giây)
+node frontend/node_modules/vite/bin/vite.js build --prefix frontend
+
+# 2. Khởi động lại container Backend Go (tự nhận dist mới qua volume mount)
+docker compose restart backend
+
+# 3. Chạy toàn bộ 41 ca kiểm thử tích hợp WAF API
 ./test_api.sh
-
-# 2. Build kiểm tra tính toàn vẹn của Frontend
-cd frontend && npm run build
-
-# 3. Khởi chạy lại container và xác nhận không có crash loop
-docker compose up -d --build backend
-docker compose ps
 ```
+

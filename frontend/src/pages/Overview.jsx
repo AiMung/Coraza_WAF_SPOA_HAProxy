@@ -12,6 +12,7 @@ import {
   Filler,
 } from 'chart.js';
 import WorldMap from '../components/WorldMap';
+import { useLanguage } from '../i18n/LanguageContext';
 
 ChartJS.register(
   CategoryScale,
@@ -34,6 +35,7 @@ export default function Overview({
   onAddBlacklist,
   onRefresh 
 }) {
+  const { t, lang } = useLanguage();
   const [timeFilterLocal, setTimeFilterLocal] = useState(timeFilterProp || '30days');
   const timeFilter = timeFilterProp || timeFilterLocal;
   const [categoryFilter, setCategoryFilter] = useState('ip_rank');
@@ -307,9 +309,14 @@ export default function Overview({
     setTimeout(() => setCopiedCurl(false), 2000);
   };
 
-  const totalAttacks = stats.malicious_requests_today || stats.total_attacks || 0;
-  const requestsToday = stats.requests_today || 0;
-  const blockRatio = requestsToday > 0 ? ((totalAttacks / requestsToday) * 100).toFixed(2) : '0.00';
+  const maliciousToday = typeof stats.malicious_requests_today === 'number'
+    ? stats.malicious_requests_today
+    : (typeof stats.attacks_today === 'number' ? stats.attacks_today : 0);
+  const allTimeAttacks = stats.all_time_attacks || stats.total_attacks || 0;
+  const requestsToday = stats.requests_today ?? 0;
+  const blockRatio = requestsToday > 0 
+    ? Math.min(100, (maliciousToday / requestsToday) * 100).toFixed(1) 
+    : '0.0';
 
   return (
     <div className="aawaf-dashboard-page">
@@ -317,13 +324,13 @@ export default function Overview({
       <div className="time-filter-pills-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '8px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <i className="fa-solid fa-clock-rotate-left" style={{ color: '#2563eb' }}></i> Khoảng thời gian:
+            <i className="fa-solid fa-clock-rotate-left" style={{ color: '#2563eb' }}></i> {t('ov_time_range')}
           </span>
           {[
-            { id: 'today', label: 'Hôm nay', icon: 'fa-bolt' },
-            { id: 'yesterday', label: 'Hôm qua', icon: 'fa-clock-rotate-left' },
-            { id: '7days', label: '7 ngày', icon: 'fa-calendar-week' },
-            { id: '30days', label: '30 ngày', icon: 'fa-chart-area' },
+            { id: 'today', label: t('ov_today'), icon: 'fa-bolt' },
+            { id: 'yesterday', label: t('ov_yesterday'), icon: 'fa-clock-rotate-left' },
+            { id: '7days', label: t('ov_7days'), icon: 'fa-calendar-week' },
+            { id: '30days', label: t('ov_30days'), icon: 'fa-chart-area' },
           ].map(p => (
             <button
               key={p.id}
@@ -351,15 +358,15 @@ export default function Overview({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '11.5px', color: '#64748b' }}>
-          <span>Tỷ lệ Intercept: <strong style={{ color: '#2563eb' }}>{blockRatio}%</strong></span>
-          <span>IP Blacklist: <strong style={{ color: '#dc2626' }}>{stats.blocked_ips ?? 0}</strong></span>
+          <span>{t('ov_intercept_ratio')} <strong style={{ color: '#2563eb' }}>{blockRatio}%</strong></span>
+          <span>{t('ov_ip_blacklist_count')} <strong style={{ color: '#dc2626' }}>{stats.blocked_ips ?? 0}</strong></span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#16a34a', fontWeight: 600 }}>
-            <span className="pulsing-radar-dot" style={{ width: '6px', height: '6px' }}></span> Live SOC Telemetry
+            <span className="pulsing-radar-dot" style={{ width: '6px', height: '6px' }}></span> {t('ov_live_telemetry')}
           </span>
           <button
             type="button"
             onClick={onRefresh}
-            title="Làm mới số liệu hệ thống"
+            title={lang === 'vi' ? 'Làm mới số liệu hệ thống' : 'Refresh system metrics'}
             style={{
               padding: '4px 8px',
               borderRadius: '6px',
@@ -380,19 +387,19 @@ export default function Overview({
 
       {/* 1. TOP ROW: 3 Cards Horizontally Aligned (Stats | Dual-Line Chart | Hardware) */}
       <div className="overview-top-row">
-        {/* Card 1: Requests today & Malicious requests */}
+        {/* Card 1: Requests today & Malicious requests today */}
         <div className="dashboard-card card-today-stats">
           <div className="stat-item-box">
             <div className="stat-header-label">
               <span className="icon-circle-pill green" style={{ background: '#ecfdf5', color: '#10b981' }}>
-                <i className="fa-solid fa-eye"></i>
+                <i className="fa-solid fa-arrow-trend-up"></i>
               </span>
-              <span>Requests today</span>
+              <span>{t('ov_requests_today')}</span>
             </div>
             <div className="stat-big-num green-gradient-text">{formatNumber(requestsToday)}</div>
             <div className="stat-sub-info">
               <span className="stat-trend-tag green"><i className="fa-solid fa-arrow-up"></i> +14.2%</span>
-              <span className="stat-sub-txt">Tổng HTTP</span>
+              <span className="stat-sub-txt">{t('ov_total_http')}</span>
             </div>
           </div>
 
@@ -401,14 +408,16 @@ export default function Overview({
           <div className="stat-item-box">
             <div className="stat-header-label">
               <span className="icon-circle-pill red" style={{ background: '#fef2f2', color: '#ef4444' }}>
-                <i className="fa-solid fa-eye"></i>
+                <i className="fa-solid fa-shield-virus"></i>
               </span>
-              <span>Malicious requests</span>
+              <span>{t('ov_malicious_today')}</span>
             </div>
-            <div className="stat-big-num red-gradient-text">{formatNumber(totalAttacks)}</div>
+            <div className="stat-big-num red-gradient-text">{formatNumber(maliciousToday)}</div>
             <div className="stat-sub-info">
-              <span className="stat-trend-tag red"><i className="fa-solid fa-shield"></i> 100% blocked</span>
-              <span className="stat-sub-txt">Tỷ lệ: {blockRatio}%</span>
+              <span className="stat-trend-tag red"><i className="fa-solid fa-shield"></i> {blockRatio}% {t('ov_blocked_rate')}</span>
+              <span className="stat-sub-txt" title={lang === 'vi' ? 'Tổng số sự cố đã phát hiện trong toàn bộ lịch sử' : 'Total historical incidents'}>
+                {t('ov_all_time_attacks')} {formatNumber(allTimeAttacks)}
+              </span>
             </div>
           </div>
         </div>
@@ -418,16 +427,16 @@ export default function Overview({
           <div className="trends-header-flex">
             <div className="trends-title-wrap">
               <span className="trends-icon-dot green"></span>
-              <span className="trends-title">Xu hướng lưu lượng & Tấn công WAF</span>
+              <span className="trends-title">{t('ov_traffic_trends')}</span>
             </div>
             <div className="trends-legend-flex" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <span className="legend-badge green" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: '#047857', fontWeight: 600 }}>
                 <span className="legend-dot green" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981' }}></span>
-                Tổng lưu lượng ({trendTotals.reduce((a, b) => a + b, 0).toLocaleString()} req)
+                {t('ov_total_traffic')} ({trendTotals.reduce((a, b) => a + b, 0).toLocaleString()} req)
               </span>
               <span className="legend-badge red" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: '#b91c1c', fontWeight: 600 }}>
                 <span className="legend-dot red" style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444' }}></span>
-                Đã chặn ({trendBlocked.reduce((a, b) => a + b, 0).toLocaleString()} req)
+                {t('ov_blocked_traffic')} ({trendBlocked.reduce((a, b) => a + b, 0).toLocaleString()} req)
               </span>
             </div>
           </div>
@@ -439,25 +448,25 @@ export default function Overview({
         {/* System Status Telemetry Widget */}
         <div className="dashboard-card card-sys-status">
           <div className="sys-card-header">
-            <span className="sys-title"><i className="fa-solid fa-server"></i> Hệ điều hành & Phần cứng</span>
+            <span className="sys-title"><i className="fa-solid fa-server"></i> {t('ov_os_hardware')}</span>
             <span className="badge-live-os">Ubuntu 26.04</span>
           </div>
 
           <div className="sys-status-list">
             <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-brands fa-ubuntu"></i> Sys OS</span>
+              <span className="sys-label"><i className="fa-brands fa-ubuntu"></i> {t('ov_sys_os')}</span>
               <span className="sys-val mono-val">{sys.sys}</span>
             </div>
             <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-clock-rotate-left"></i> Uptime</span>
+              <span className="sys-label"><i className="fa-solid fa-clock-rotate-left"></i> {t('ov_uptime')}</span>
               <span className="sys-val">{sys.run}</span>
             </div>
             <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-gauge-high"></i> Load Avg</span>
+              <span className="sys-label"><i className="fa-solid fa-gauge-high"></i> {t('ov_load_avg')}</span>
               <span className="sys-val mono-val">{sys.load}</span>
             </div>
             <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-microchip"></i> CPU Cores</span>
+              <span className="sys-label"><i className="fa-solid fa-microchip"></i> {t('ov_cpu_cores')}</span>
               <div className="sys-progress-wrap">
                 <span className="sys-val">{sys.cpu_cores}</span>
                 <div className="sys-bar-bg">
@@ -466,7 +475,7 @@ export default function Overview({
               </div>
             </div>
             <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-memory"></i> RAM Memory</span>
+              <span className="sys-label"><i className="fa-solid fa-memory"></i> {t('ov_ram_memory')}</span>
               <div className="sys-progress-wrap">
                 <span className="sys-val">{sys.mem_used_mb} / {sys.mem_total_mb} MB ({sys.mem_percent?.toFixed(1)}%)</span>
                 <div className="sys-bar-bg">
@@ -484,7 +493,7 @@ export default function Overview({
           <div className="spark-header">
             <div className="spark-title-left">
               <i className="fa-solid fa-bolt" style={{ color: '#10b981' }}></i>
-              <span>QPS Đang xử lý:</span>
+              <span>{t('ov_qps_live')}</span>
               <strong className="spark-highlight green">{telemetry.qps}</strong>
             </div>
             <span className="badge-status green-light">Real-time</span>
@@ -498,10 +507,10 @@ export default function Overview({
           <div className="spark-header">
             <div className="spark-title-left">
               <i className="fa-solid fa-stopwatch" style={{ color: '#3b82f6' }}></i>
-              <span>Resource Latency:</span>
+              <span>{t('ov_latency_live')}</span>
               <strong className="spark-highlight blue">{telemetry.resource_time}</strong>
             </div>
-            <span className="badge-status blue-light">Độ trễ</span>
+            <span className="badge-status blue-light">{lang === 'vi' ? 'Độ trễ' : 'Latency'}</span>
           </div>
           <div className="spark-chart-box">
             <Line data={latencyData} options={createSparkOptions('#3b82f6')} />
@@ -512,7 +521,7 @@ export default function Overview({
           <div className="spark-header">
             <div className="spark-title-left">
               <i className="fa-solid fa-network-wired" style={{ color: '#f59e0b' }}></i>
-              <span>Băng thông Tx/Rx:</span>
+              <span>{t('ov_bandwidth_live')}</span>
               <strong className="spark-highlight orange">{telemetry.transmit_kb}</strong>
             </div>
             <span className="badge-status gray-light">{telemetry.receive_kb} Rx</span>
@@ -530,27 +539,27 @@ export default function Overview({
               <span className="icon-circle-sm green">
                 <i className="fa-solid fa-earth-americas"></i>
               </span>
-              <span className="map-title">Bản đồ nguồn gốc tấn công & Tọa độ IP (Threat Radar Map)</span>
-              <span className="threat-count-pill">{combinedPins.length} Tọa độ</span>
+              <span className="map-title">{t('ov_threat_map')}</span>
+              <span className="threat-count-pill">{combinedPins.length} {lang === 'vi' ? 'Tọa độ' : 'Locations'}</span>
             </div>
 
             <div className="map-time-tabs">
-              <button className={`btn-time-tab ${timeFilter === 'today' ? 'active' : ''}`} onClick={() => handleTimeChange('today')}>Hôm nay</button>
-              <button className={`btn-time-tab ${timeFilter === 'yesterday' ? 'active' : ''}`} onClick={() => handleTimeChange('yesterday')}>Hôm qua</button>
-              <button className={`btn-time-tab ${timeFilter === '7days' ? 'active' : ''}`} onClick={() => handleTimeChange('7days')}>7 ngày</button>
-              <button className={`btn-time-tab ${timeFilter === '30days' ? 'active' : ''}`} onClick={() => handleTimeChange('30days')}>30 ngày</button>
+              <button className={`btn-time-tab ${timeFilter === 'today' ? 'active' : ''}`} onClick={() => handleTimeChange('today')}>{t('ov_today')}</button>
+              <button className={`btn-time-tab ${timeFilter === 'yesterday' ? 'active' : ''}`} onClick={() => handleTimeChange('yesterday')}>{t('ov_yesterday')}</button>
+              <button className={`btn-time-tab ${timeFilter === '7days' ? 'active' : ''}`} onClick={() => handleTimeChange('7days')}>{t('ov_7days')}</button>
+              <button className={`btn-time-tab ${timeFilter === '30days' ? 'active' : ''}`} onClick={() => handleTimeChange('30days')}>{t('ov_30days')}</button>
             </div>
           </div>
 
           <div className="map-filter-subtabs">
             <button className={`btn-sub-filter ${categoryFilter === 'all' ? 'active' : ''}`} onClick={() => handleCategoryChange('all')}>
-              <i className="fa-solid fa-globe"></i> Tất cả
+              <i className="fa-solid fa-globe"></i> {lang === 'vi' ? 'Tất cả' : 'All Traffic'}
             </button>
             <button className={`btn-sub-filter ${categoryFilter === 'attack' ? 'active' : ''}`} onClick={() => handleCategoryChange('attack')}>
-              <i className="fa-solid fa-shield-virus"></i> Đã chặn (403)
+              <i className="fa-solid fa-shield-virus"></i> {lang === 'vi' ? 'Đã chặn (403)' : 'Blocked (403)'}
             </button>
             <button className={`btn-sub-filter ${categoryFilter === 'ip_rank' ? 'active' : ''}`} onClick={() => handleCategoryChange('ip_rank')}>
-              <i className="fa-solid fa-ranking-star"></i> Xếp hạng IP
+              <i className="fa-solid fa-ranking-star"></i> {lang === 'vi' ? 'Xếp hạng IP' : 'Top Attacker IP'}
             </button>
           </div>
 
@@ -622,7 +631,7 @@ export default function Overview({
           <div className="table-header-flex">
             <div className="card-heading-wrap">
               <span className="icon-circle-sm orange"><i className="fa-solid fa-hourglass-half"></i></span>
-              <span className="card-heading-txt">Yêu cầu xử lý chậm (Slow Requests)</span>
+              <span className="card-heading-txt">{lang === 'vi' ? 'Yêu cầu xử lý chậm (Slow Requests)' : 'Slow Requests Telemetry'}</span>
             </div>
             <span className="badge-pill-counter">{slowRequests.length}</span>
           </div>
@@ -631,9 +640,9 @@ export default function Overview({
             <table className="aawaf-table-styled">
               <thead>
                 <tr>
-                  <th style={{ width: '100px' }}>Thời gian</th>
+                  <th style={{ width: '100px' }}>{lang === 'vi' ? 'Thời gian' : 'Time'}</th>
                   <th>URI Target</th>
-                  <th style={{ width: '85px', textAlign: 'right' }}>Độ trễ</th>
+                  <th style={{ width: '85px', textAlign: 'right' }}>{lang === 'vi' ? 'Độ trễ' : 'Latency'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -641,7 +650,7 @@ export default function Overview({
                   <tr>
                     <td colSpan="3" style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
                       <i className="fa-solid fa-circle-check" style={{ color: '#10b981', marginRight: '6px' }}></i>
-                      Tất cả yêu cầu phản hồi nhanh &lt; 20ms
+                      {lang === 'vi' ? 'Tất cả yêu cầu phản hồi nhanh < 20ms' : 'All requests responded fast < 20ms'}
                     </td>
                   </tr>
                 ) : (
@@ -669,7 +678,7 @@ export default function Overview({
           <div className="table-header-flex">
             <div className="card-heading-wrap">
               <span className="icon-circle-sm red"><i className="fa-solid fa-shield-halved"></i></span>
-              <span className="card-heading-txt">Sự kiện bảo mật mới nhất (Security Events)</span>
+              <span className="card-heading-txt">{lang === 'vi' ? 'Sự kiện bảo mật mới nhất (Security Events)' : 'Latest Security Incidents'}</span>
             </div>
             <span className="badge-pill-counter red">{latestNews.length}</span>
           </div>
@@ -678,11 +687,11 @@ export default function Overview({
             <table className="aawaf-table-styled">
               <thead>
                 <tr>
-                  <th style={{ width: '90px' }}>Thời gian</th>
-                  <th style={{ width: '130px' }}>IP Kẻ tấn công</th>
-                  <th>Loại mã độc</th>
-                  <th style={{ width: '70px' }}>Trạng thái</th>
-                  <th style={{ width: '75px', textAlign: 'center' }}>Thao tác</th>
+                  <th style={{ width: '90px' }}>{lang === 'vi' ? 'Thời gian' : 'Time'}</th>
+                  <th style={{ width: '130px' }}>{lang === 'vi' ? 'IP Nguồn' : 'Source IP'}</th>
+                  <th>{lang === 'vi' ? 'Loại mã độc' : 'Vector'}</th>
+                  <th style={{ width: '70px' }}>{lang === 'vi' ? 'Trạng thái' : 'Status'}</th>
+                  <th style={{ width: '75px', textAlign: 'center' }}>{lang === 'vi' ? 'Thao tác' : 'Actions'}</th>
                 </tr>
               </thead>
               <tbody>
