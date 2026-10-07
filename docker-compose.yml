@@ -35,6 +35,7 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
     environment:
       - TZ=Asia/Ho_Chi_Minh
     volumes:
@@ -44,6 +45,7 @@ services:
       - ./haproxy/spoe-coraza.conf:/usr/local/etc/haproxy/spoe-coraza.conf:ro
       - ./haproxy/errors:/usr/local/etc/haproxy/errors:ro
       - ./haproxy/rules:/usr/local/etc/haproxy/rules:ro
+      - ./haproxy/certs:/usr/local/etc/haproxy/certs:ro
       - haproxy-sock:/var/run/haproxy
     depends_on:
       - coraza-spoa
@@ -66,6 +68,7 @@ services:
       - ./frontend/dist:/app/frontend:ro
       - ./haproxy/rules:/app/rules:rw
       - ./haproxy/haproxy.cfg:/app/haproxy/haproxy.cfg:rw
+      - ./haproxy/certs:/app/certs:rw
       - ./coraza-spoa/rules:/etc/coraza-spoa/rules:rw
       - haproxy-sock:/var/run/haproxy
       - /var/run/docker.sock:/var/run/docker.sock

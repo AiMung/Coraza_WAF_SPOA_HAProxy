@@ -1,8 +1,16 @@
 import React from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
   const { t } = useLanguage();
+  const { logout } = useAuth();
+
+  const handleLogout = () => {
+    if (window.confirm(t('login_logout_confirm') || 'Bạn có chắc chắn muốn đăng xuất?')) {
+      logout();
+    }
+  };
 
   const navItems = [
     { id: 'overview', icon: 'fa-solid fa-house', label: t('nav_overview') },
@@ -42,7 +50,7 @@ export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
           </button>
         ))}
 
-        <button className="nav-link logout-link" onClick={() => window.location.reload()}>
+        <button className="nav-link logout-link" onClick={handleLogout}>
           <i className="fa-solid fa-arrow-right-from-bracket"></i>
           <span>{t('nav_logout')}</span>
         </button>

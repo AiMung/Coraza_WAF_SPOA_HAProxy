@@ -13,6 +13,8 @@ import Settings from './pages/Settings';
 import ErrorBoundary from './components/ErrorBoundary';
 import { wafApi, WS_URL } from './api/client';
 import { useLanguage } from './i18n/LanguageContext';
+import { useAuth } from './context/AuthContext';
+import LoginModal from './components/LoginModal';
 
 
 
@@ -344,6 +346,23 @@ const isValidIPOrCIDR = (val) => {
     telegram: t('hdr_title_telegram'),
     settings: t('hdr_title_settings'),
   };
+
+  const { isAuthenticated, loading: authLoading } = useAuth();
+
+  if (authLoading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#090d16', color: '#38bdf8' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+          <div style={{ width: '38px', height: '38px', border: '3px solid rgba(56,189,248,0.2)', borderTopColor: '#38bdf8', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+          <span style={{ fontSize: '0.85rem', fontWeight: 600, letterSpacing: '0.05em' }}>aaWAF Enterprise SOC Initializing...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginModal />;
+  }
 
   return (
     <div className="aawaf-layout">

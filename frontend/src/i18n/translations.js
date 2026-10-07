@@ -14,6 +14,23 @@ export const translations = {
     nav_settings: 'Cài Đặt',
     nav_logout: 'Đăng Xuất',
 
+    // Login & Auth
+    login_title: 'Cổng Quản Trị aaWAF Enterprise',
+    login_subtitle: 'Tường Lửa Ứng Dụng Web — Xác Thực Hai Lớp & Phiên Bảo Mật SOC',
+    login_username: 'Tài Khoản Quản Trị',
+    login_password: 'Mật Khẩu Truy Cập',
+    login_username_placeholder: 'Nhập tài khoản (mặc định: admin)',
+    login_password_placeholder: 'Nhập mật khẩu (mặc định: admin123)',
+    login_button: 'Đăng Nhập Cổng An Ninh',
+    login_loading: 'Đang xác thực an toàn...',
+    login_default_hint: 'Tài khoản mặc định: admin / admin123 (có thể đổi trong Cài đặt)',
+    login_logout_confirm: 'Bạn có chắc chắn muốn đăng xuất khỏi phiên làm việc aaWAF không?',
+    login_logout_btn: 'Xác Nhận Đăng Xuất',
+    login_cancel_btn: 'Hủy Bỏ',
+    login_status_locked: 'CỔNG AN NINH KHÓA',
+    login_status_unlocked: 'ĐÃ XÁC THỰC',
+    login_role_badge: 'Quản Trị Viên Cấp Cao',
+
     // Header
     hdr_title_overview: 'Trung Tâm Điều Hành An Ninh · aaWAF Enterprise',
     hdr_title_website: 'Quản Lý Website & Virtual Hosts',
@@ -157,6 +174,23 @@ export const translations = {
     nav_telegram: 'Security Alerts',
     nav_settings: 'Settings',
     nav_logout: 'Log Out',
+
+    // Login & Auth
+    login_title: 'aaWAF Enterprise SOC Portal Login',
+    login_subtitle: 'Web Application Firewall Gateway — Multi-Tier Auth & Protected Session',
+    login_username: 'Administrator Username',
+    login_password: 'Secure Password',
+    login_username_placeholder: 'Enter username (default: admin)',
+    login_password_placeholder: 'Enter password (default: admin123)',
+    login_button: 'Authenticate & Enter SOC',
+    login_loading: 'Authenticating securely...',
+    login_default_hint: 'Default credentials: admin / admin123 (configurable in Settings)',
+    login_logout_confirm: 'Are you sure you want to log out of the aaWAF session?',
+    login_logout_btn: 'Confirm Logout',
+    login_cancel_btn: 'Cancel',
+    login_status_locked: 'GATEWAY LOCKED',
+    login_status_unlocked: 'AUTHENTICATED',
+    login_role_badge: 'Super Administrator',
 
     // Header
     hdr_title_overview: 'Enterprise Security Overview · aaWAF Center',

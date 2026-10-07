@@ -17,14 +17,16 @@ var sitesSyncMu sync.Mutex
 
 // ProtectedSiteForSync holds site data used in HAProxy config generation
 type ProtectedSiteForSync struct {
-	ID             int64
-	Name           string
-	Domain         string
-	UpstreamTarget string
-	Port           int
-	SSLEnabled     bool
-	WAFMode        string // "prevention", "detection", "bypass"
-	Status         string // "active", "disabled"
+	ID               int64
+	Name             string
+	Domain           string
+	UpstreamTarget   string
+	Port             int
+	SSLEnabled       bool
+	SSLForceRedirect bool
+	SSLHsts          bool
+	WAFMode          string // "prevention", "detection", "bypass"
+	Status           string // "active", "disabled"
 }
 
 // haproxyConfigTemplate is the Go template for generating a complete haproxy.cfg
@@ -50,6 +52,10 @@ defaults
 frontend default
     mode http
     bind *:80
+    bind *:443 ssl crt /usr/local/etc/haproxy/certs/ alpn h2,http/1.1
+    http-request set-header X-Forwarded-Proto https if { ssl_fc }
+    http-request set-header X-Forwarded-Proto http if !{ ssl_fc }
+    http-request set-header X-Forwarded-For %[src]
     log-format "%ci:%cp [%t] %ft %b/%s %ST %B %{+Q}r %[var(txn.coraza.id)] spoa-error:%[var(txn.coraza.error)] waf-action:%[var(txn.coraza.action)] blocked-by:%[var(txn.blocked_by)]"
 
     # ========================================
@@ -65,7 +71,6 @@ frontend default
     # ========================================
     acl is_waf_challenge path_beg /waf-challenge /api/challenge
     acl is_waf_dashboard path_beg /api /admin /ws /assets /css /js
-    use_backend backend_waf_internal if is_waf_challenge or is_waf_dashboard
 
 {{- if .BlockScanners }}
     # ========================================
@@ -163,9 +168,17 @@ frontend default
     # ========================================
     # Virtual Host Routing (Auto-generated)
     # ========================================
+    use_backend backend_waf_internal if is_waf_challenge or is_waf_dashboard
+
 {{- range .Sites }}
     # Site #{{ .ID }}: {{ .Name }} [WAF: {{ .WAFMode }}]
     acl host_site_{{ .ID }} hdr_beg(host) -i {{ .Domain }}
+{{- if and .SSLEnabled .SSLForceRedirect }}
+    http-request redirect scheme https code 301 if host_site_{{ .ID }} !{ ssl_fc }
+{{- end }}
+{{- if and .SSLEnabled .SSLHsts }}
+    http-response set-header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" if host_site_{{ .ID }} { ssl_fc }
+{{- end }}
     use_backend backend_site_{{ .ID }} if host_site_{{ .ID }}
 {{ end }}
     default_backend protected-app-backend
@@ -239,7 +252,9 @@ func SyncSitesToHAProxy() error {
 
 	// 1. Query all active protected sites from the database
 	rows, err := database.DB.Query(`
-		SELECT id, name, domain, upstream_target, port, ssl_enabled, waf_mode, status
+		SELECT id, name, domain, upstream_target, port, ssl_enabled,
+		       COALESCE(ssl_force_redirect, 1), COALESCE(ssl_hsts, 1),
+		       waf_mode, status
 		FROM protected_sites
 		WHERE status = 'active'
 		ORDER BY id ASC
@@ -255,12 +270,14 @@ func SyncSitesToHAProxy() error {
 
 	for rows.Next() {
 		var s ProtectedSiteForSync
-		var sslInt int
-		if err := rows.Scan(&s.ID, &s.Name, &s.Domain, &s.UpstreamTarget, &s.Port, &sslInt, &s.WAFMode, &s.Status); err != nil {
+		var sslInt, sslForceInt, sslHstsInt int
+		if err := rows.Scan(&s.ID, &s.Name, &s.Domain, &s.UpstreamTarget, &s.Port, &sslInt, &sslForceInt, &sslHstsInt, &s.WAFMode, &s.Status); err != nil {
 			log.Printf("[Sites Sync] Warning: failed to scan site row: %v", err)
 			continue
 		}
 		s.SSLEnabled = sslInt == 1
+		s.SSLForceRedirect = sslForceInt == 1
+		s.SSLHsts = sslHstsInt == 1
 
 		// Normalize WAF mode
 		if s.WAFMode == "" {

@@ -15,17 +15,30 @@ async function parse(res) {
   }
 }
 
+function getAuthHeaders() {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('aawaf_token') : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export async function apiGet(path) {
-  const res = await fetch(`${API_BASE}${path}`);
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      ...getAuthHeaders(),
+    },
+  });
   const data = await parse(res);
   if (!res.ok) throw new Error(data?.error || res.statusText);
   return data;
 }
 
 export async function apiSend(path, method, body) {
+  const headers = {
+    ...getAuthHeaders(),
+    ...(body ? { 'Content-Type': 'application/json' } : {}),
+  };
   const res = await fetch(`${API_BASE}${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await parse(res);

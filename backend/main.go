@@ -71,6 +71,11 @@ func main() {
 	api := r.Group("/api")
 	api.Use(handlers.SecurityMiddleware())
 	{
+		// Authentication & Session Guard
+		api.POST("/auth/login", handlers.AdminLogin)
+		api.POST("/auth/logout", handlers.AdminLogout)
+		api.GET("/auth/me", handlers.AdminMe)
+
 		api.GET("/stats", handlers.GetStats)
 		api.GET("/logs", handlers.GetLogs)
 		api.GET("/logs/export", handlers.ExportLogs)
