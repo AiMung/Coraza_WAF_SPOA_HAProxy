@@ -3,10 +3,15 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"log"
+	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/oschwald/geoip2-golang"
 )
 
 type GeoIPResult struct {
@@ -21,9 +26,13 @@ type GeoIPResult struct {
 }
 
 var (
-	geoCache   = make(map[string]GeoIPResult)
-	geoCacheMu sync.RWMutex
-	httpClient = &http.Client{Timeout: 3 * time.Second}
+	geoCache     = make(map[string]GeoIPResult)
+	geoCacheMu   sync.RWMutex
+	httpClient   = &http.Client{Timeout: 3 * time.Second}
+	mmdbReader   *geoip2.Reader
+	mmdbOnce     sync.Once
+	mmdbLoaded   bool
+	mmdbFilePath string
 )
 
 func countryCodeToFlag(code string) string {
@@ -36,8 +45,48 @@ func countryCodeToFlag(code string) string {
 	return string([]rune{r1, r2})
 }
 
-// LookupGeoIP resolves IP address geolocation using free public API with local memory caching
+// InitOfflineGeoIP initializes MaxMind GeoLite2/GeoIP2 database
+func InitOfflineGeoIP() {
+	mmdbOnce.Do(func() {
+		candidatePaths := []string{
+			os.Getenv("GEOIP_DB_PATH"),
+			"/app/data/GeoLite2-City.mmdb",
+			"/app/data/GeoLite2-Country.mmdb",
+			"./data/GeoLite2-City.mmdb",
+			"../backend/data/GeoLite2-City.mmdb",
+			"./backend/data/GeoLite2-City.mmdb",
+			"/etc/geoip/GeoLite2-City.mmdb",
+		}
+
+		for _, p := range candidatePaths {
+			if p == "" {
+				continue
+			}
+			if _, err := os.Stat(p); err == nil {
+				reader, err := geoip2.Open(p)
+				if err == nil {
+					mmdbReader = reader
+					mmdbLoaded = true
+					mmdbFilePath = p
+					log.Printf("🌍 [GeoIP] Successfully loaded offline MaxMind database from: %s", p)
+					return
+				}
+			}
+		}
+		log.Println("ℹ️ [GeoIP] Offline MMDB not found; using resilient in-memory cache & online API fallback.")
+	})
+}
+
+// IsOfflineGeoIPLoaded checks if the MMDB file is loaded in memory
+func IsOfflineGeoIPLoaded() bool {
+	InitOfflineGeoIP()
+	return mmdbLoaded
+}
+
+// LookupGeoIP resolves IP address geolocation via offline MMDB first, with public API fallback
 func LookupGeoIP(ip string) GeoIPResult {
+	InitOfflineGeoIP()
+
 	ip = strings.TrimSpace(ip)
 	if ip == "" {
 		return GeoIPResult{Country: "Vietnam", CountryCode: "VN", City: "Ho Chi Minh", Lat: 10.8231, Lon: 106.6297, Flag: "🇻🇳", ISP: "Local WAF Host"}
@@ -64,7 +113,40 @@ func LookupGeoIP(ip string) GeoIPResult {
 		return res
 	}
 
-	// 3. Query free ip-api.com endpoint
+	// 3. Fast-Path: Offline MaxMind GeoLite2/GeoIP2 Reader (< 0.05ms)
+	parsedIP := net.ParseIP(ip)
+	if parsedIP != nil && mmdbLoaded && mmdbReader != nil {
+		record, err := mmdbReader.City(parsedIP)
+		if err == nil && record != nil && record.Country.IsoCode != "" {
+			countryName := record.Country.Names["en"]
+			if countryName == "" {
+				countryName = record.Country.IsoCode
+			}
+			cityName := record.City.Names["en"]
+			if cityName == "" {
+				cityName = countryName
+			}
+			regionName := ""
+			if len(record.Subdivisions) > 0 {
+				regionName = record.Subdivisions[0].Names["en"]
+			}
+
+			res := GeoIPResult{
+				Country:     countryName,
+				CountryCode: record.Country.IsoCode,
+				RegionName:  regionName,
+				City:        cityName,
+				Lat:         record.Location.Latitude,
+				Lon:         record.Location.Longitude,
+				ISP:         "MaxMind Geolocation Engine",
+				Flag:        countryCodeToFlag(record.Country.IsoCode),
+			}
+			saveCache(ip, res)
+			return res
+		}
+	}
+
+	// 4. Online API Fallback (ip-api.com) when internet is available
 	url := fmt.Sprintf("http://ip-api.com/json/%s?fields=status,country,countryCode,regionName,city,lat,lon,isp,query", ip)
 	resp, err := httpClient.Get(url)
 	if err == nil && resp.StatusCode == http.StatusOK {
@@ -96,7 +178,7 @@ func LookupGeoIP(ip string) GeoIPResult {
 		resp.Body.Close()
 	}
 
-	// 4. Fallback Default
+	// 5. Ultimate Fallback Default
 	fallback := GeoIPResult{Country: "Vietnam", CountryCode: "VN", City: "Ho Chi Minh", Lat: 10.8231, Lon: 106.6297, Flag: "🇻🇳", ISP: "Internet Gateway"}
 	saveCache(ip, fallback)
 	return fallback

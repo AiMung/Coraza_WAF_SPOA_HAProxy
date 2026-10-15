@@ -61,7 +61,8 @@ export default function AttackMap({
       setBanSuccessMsg(`Đã đưa ${ip} vào Blacklist tầng 1 thành công!`);
       setTimeout(() => setBanSuccessMsg(''), 4000);
     } catch (err) {
-      alert('Không thể cấm IP: ' + err.message);
+      setBanSuccessMsg('Không thể cấm IP: ' + err.message);
+      setTimeout(() => setBanSuccessMsg(''), 5000);
     } finally {
       setFastBanLoading(null);
     }

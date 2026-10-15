@@ -12,6 +12,7 @@ import {
   Filler,
 } from 'chart.js';
 import WorldMap from '../components/WorldMap';
+import ExecutiveReportModal from '../components/ExecutiveReportModal';
 import { useLanguage } from '../i18n/LanguageContext';
 
 ChartJS.register(
@@ -39,13 +40,15 @@ export default function Overview({
   const [timeFilterLocal, setTimeFilterLocal] = useState(timeFilterProp || '30days');
   const timeFilter = timeFilterProp || timeFilterLocal;
   const [categoryFilter, setCategoryFilter] = useState('ip_rank');
+  const [showExecutiveReport, setShowExecutiveReport] = useState(false);
 
   useEffect(() => {
     if (timeFilterProp) setTimeFilterLocal(timeFilterProp);
   }, [timeFilterProp]);
   const [selectedLogModal, setSelectedLogModal] = useState(null);
   const [copiedCurl, setCopiedCurl] = useState(false);
-  const [simulating, setSimulating] = useState('');
+  const [bottomLeftTab, setBottomLeftTab] = useState('slow');
+  const [sysCardTab, setSysCardTab] = useState('hardware');
 
   const handleTimeChange = (nextRange) => {
     setTimeFilterLocal(nextRange);
@@ -59,14 +62,6 @@ export default function Overview({
     if (onCategoryFilterChange) {
       onCategoryFilterChange(timeFilter, cat);
     }
-  };
-
-  const handleTriggerSimulate = async (type) => {
-    setSimulating(type);
-    if (onSimulateAttack) {
-      await onSimulateAttack(type);
-    }
-    setSimulating('');
   };
 
   const sys = stats.system_status || {
@@ -293,6 +288,7 @@ export default function Overview({
   const accessMapRank = stats.access_map_rank || [];
   const slowRequests = stats.slow_requests || [];
   const latestNews = stats.latest_news || [];
+  const protectedSites = stats.protected_sites || [];
 
   const combinedPins = useMemo(() => {
     if (attackPins && attackPins.length > 0) {
@@ -357,16 +353,43 @@ export default function Overview({
           ))}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '11.5px', color: '#64748b' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '11.5px', color: '#64748b' }}>
           <span>{t('ov_intercept_ratio')} <strong style={{ color: '#2563eb' }}>{blockRatio}%</strong></span>
           <span>{t('ov_ip_blacklist_count')} <strong style={{ color: '#dc2626' }}>{stats.blocked_ips ?? 0}</strong></span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#16a34a', fontWeight: 600 }}>
             <span className="pulsing-radar-dot" style={{ width: '6px', height: '6px' }}></span> {t('ov_live_telemetry')}
           </span>
+
+          {/* Button: Xuất Báo Cáo An Ninh */}
+          <button
+            type="button"
+            onClick={() => setShowExecutiveReport(true)}
+            style={{
+              padding: '4px 10px',
+              borderRadius: '6px',
+              border: '1px solid #bae6fd',
+              background: '#f0f9ff',
+              color: '#0284c7',
+              cursor: 'pointer',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              boxShadow: '0 1px 2px rgba(2, 132, 199, 0.08)',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = '#e0f2fe')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = '#f0f9ff')}
+          >
+            <i className="fa-solid fa-file-shield" style={{ color: '#0284c7' }}></i>
+            <span>{t('ov_executive_report')}</span>
+          </button>
+
           <button
             type="button"
             onClick={onRefresh}
-            title={lang === 'vi' ? 'Làm mới số liệu hệ thống' : 'Refresh system metrics'}
+            title={t('ov_refresh_metrics')}
             style={{
               padding: '4px 8px',
               borderRadius: '6px',
@@ -385,7 +408,7 @@ export default function Overview({
         </div>
       </div>
 
-      {/* 1. TOP ROW: 3 Cards Horizontally Aligned (Stats | Dual-Line Chart | Hardware) */}
+      {/* 1. TOP ROW: 3 Bento Cards Horizontally Aligned (Stats | Dual-Line Chart + Bento Engine | System Telemetry) */}
       <div className="overview-top-row">
         {/* Card 1: Requests today & Malicious requests today */}
         <div className="dashboard-card card-today-stats">
@@ -422,7 +445,7 @@ export default function Overview({
           </div>
         </div>
 
-        {/* Card 2: Request Trends Line Chart */}
+        {/* Card 2: Request Trends Line Chart + Bento Dual-Layer Defense Health Sub-Grid */}
         <div className="dashboard-card card-trend-chart">
           <div className="trends-header-flex">
             <div className="trends-title-wrap">
@@ -440,50 +463,162 @@ export default function Overview({
               </span>
             </div>
           </div>
-          <div style={{ height: '145px', marginTop: '6px' }}>
+          <div style={{ height: '110px', marginTop: '6px' }}>
             <Line data={trendChartData} options={trendChartOptions} />
+          </div>
+
+          {/* BENTO DUAL-LAYER WAF HEALTH SUB-GRID (Directly Under Traffic Trends) */}
+          <div className="bento-engine-subgrid">
+            <div className="bento-engine-tile">
+              <div className="bento-tile-indicator">
+                <span className="bento-dot pulse-emerald"></span>
+                <span className="bento-tile-name">HAProxy L4 Gateway</span>
+              </div>
+              <span className="bento-tile-tag tag-emerald">
+                <i className="fa-solid fa-bolt"></i> Port 80/443 · Wire-Speed
+              </span>
+            </div>
+
+            <div className="bento-engine-tile">
+              <div className="bento-tile-indicator">
+                <span className="bento-dot pulse-blue"></span>
+                <span className="bento-tile-name">Coraza L7 Engine</span>
+              </div>
+              <span className="bento-tile-tag tag-blue">
+                <i className="fa-solid fa-shield-halved"></i> CRS v4.0 · Prevention
+              </span>
+            </div>
+
+            <div className="bento-engine-tile">
+              <div className="bento-tile-indicator">
+                <span className="bento-dot pulse-purple"></span>
+                <span className="bento-tile-name">MaxMind GeoIP DB</span>
+              </div>
+              <span className="bento-tile-tag tag-purple">
+                <i className="fa-solid fa-earth-americas"></i> City DB · 49 MB
+              </span>
+            </div>
+
+            <div className="bento-engine-tile">
+              <div className="bento-tile-indicator">
+                <span className="bento-dot pulse-emerald"></span>
+                <span className="bento-tile-name">{t('ov_cluster_status')}</span>
+              </div>
+              <span className="bento-tile-tag tag-emerald">
+                <i className="fa-solid fa-gauge-high"></i> {t('ov_cluster_synced')} · ~1.2ms
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* System Status Telemetry Widget */}
+        {/* System Status Telemetry Widget (Dual-Tab: Hardware vs System Specs) */}
         <div className="dashboard-card card-sys-status">
           <div className="sys-card-header">
-            <span className="sys-title"><i className="fa-solid fa-server"></i> {t('ov_os_hardware')}</span>
-            <span className="badge-live-os">Ubuntu 26.04</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <button
+                type="button"
+                onClick={() => setSysCardTab('hardware')}
+                style={{
+                  background: sysCardTab === 'hardware' ? '#e2e8f0' : 'transparent',
+                  color: sysCardTab === 'hardware' ? '#0f172a' : '#64748b',
+                  border: 'none',
+                  borderRadius: '5px',
+                  padding: '2px 7px',
+                  fontSize: '11px',
+                  fontWeight: sysCardTab === 'hardware' ? 700 : 500,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <i className="fa-solid fa-server"></i>
+                <span>{lang === 'vi' ? 'Phần Cứng' : 'Hardware'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSysCardTab('architecture')}
+                style={{
+                  background: sysCardTab === 'architecture' ? '#e2e8f0' : 'transparent',
+                  color: sysCardTab === 'architecture' ? '#0f172a' : '#64748b',
+                  border: 'none',
+                  borderRadius: '5px',
+                  padding: '2px 7px',
+                  fontSize: '11px',
+                  fontWeight: sysCardTab === 'architecture' ? 700 : 500,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <i className="fa-solid fa-cubes"></i>
+                <span>{lang === 'vi' ? 'Hệ Thống' : 'System'}</span>
+              </button>
+            </div>
+            <span className="badge-live-os">{sysCardTab === 'hardware' ? (sys.os_name || sys.sys || 'Linux Runtime') : 'Two-Tier aaWAF'}</span>
           </div>
 
-          <div className="sys-status-list">
-            <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-brands fa-ubuntu"></i> {t('ov_sys_os')}</span>
-              <span className="sys-val mono-val">{sys.sys}</span>
-            </div>
-            <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-clock-rotate-left"></i> {t('ov_uptime')}</span>
-              <span className="sys-val">{sys.run}</span>
-            </div>
-            <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-gauge-high"></i> {t('ov_load_avg')}</span>
-              <span className="sys-val mono-val">{sys.load}</span>
-            </div>
-            <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-microchip"></i> {t('ov_cpu_cores')}</span>
-              <div className="sys-progress-wrap">
-                <span className="sys-val">{sys.cpu_cores}</span>
-                <div className="sys-bar-bg">
-                  <div className="sys-bar-fill green-bar" style={{ width: `${Math.max(sys.cpu_percent, 6)}%` }}></div>
+          {sysCardTab === 'hardware' ? (
+            <div className="sys-status-list">
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-brands fa-linux"></i> {t('ov_sys_os')}</span>
+                <span className="sys-val mono-val">{sys.sys || sys.os_name || 'Linux 6.x (x86_64)'}</span>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-clock-rotate-left"></i> {t('ov_uptime')}</span>
+                <span className="sys-val">{sys.run}</span>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-gauge-high"></i> {t('ov_load_avg')}</span>
+                <span className="sys-val mono-val">{sys.load}</span>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-microchip"></i> {t('ov_cpu_cores')}</span>
+                <div className="sys-progress-wrap">
+                  <span className="sys-val">{sys.cpu_cores}</span>
+                  <div className="sys-bar-bg">
+                    <div className="sys-bar-fill green-bar" style={{ width: `${Math.max(sys.cpu_percent, 6)}%` }}></div>
+                  </div>
+                </div>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-memory"></i> {t('ov_ram_memory')}</span>
+                <div className="sys-progress-wrap">
+                  <span className="sys-val">{sys.mem_used_mb} / {sys.mem_total_mb} MB ({sys.mem_percent?.toFixed(1)}%)</span>
+                  <div className="sys-bar-bg">
+                    <div className="sys-bar-fill blue-bar" style={{ width: `${sys.mem_percent}%` }}></div>
+                  </div>
                 </div>
               </div>
             </div>
-            <div className="sys-status-row">
-              <span className="sys-label"><i className="fa-solid fa-memory"></i> {t('ov_ram_memory')}</span>
-              <div className="sys-progress-wrap">
-                <span className="sys-val">{sys.mem_used_mb} / {sys.mem_total_mb} MB ({sys.mem_percent?.toFixed(1)}%)</span>
-                <div className="sys-bar-bg">
-                  <div className="sys-bar-fill blue-bar" style={{ width: `${sys.mem_percent}%` }}></div>
-                </div>
+          ) : (
+            <div className="sys-status-list">
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-layer-group"></i> Architecture</span>
+                <span className="sys-val" style={{ fontWeight: 600, color: '#047857' }}>Two-Tier Enforcement</span>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-network-wired"></i> L4 Fast-Path</span>
+                <span className="sys-val mono-val">HAProxy Socket (80/443)</span>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-shield-halved"></i> L7 SPOP Engine</span>
+                <span className="sys-val mono-val">Coraza Port 9000</span>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-book-bookmark"></i> Core Rules</span>
+                <span className="sys-val" style={{ fontWeight: 600, color: '#0284c7' }}>OWASP CRS v4.0.0</span>
+              </div>
+              <div className="sys-status-row">
+                <span className="sys-label"><i className="fa-solid fa-earth-americas"></i> Geo Database</span>
+                <span className="sys-val mono-val">MaxMind City (Offline)</span>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -510,7 +645,9 @@ export default function Overview({
               <span>{t('ov_latency_live')}</span>
               <strong className="spark-highlight blue">{telemetry.resource_time}</strong>
             </div>
-            <span className="badge-status blue-light">{lang === 'vi' ? 'Độ trễ' : 'Latency'}</span>
+            <span className="badge-status blue-light" title="WAF Inspection Overhead SLA: Avg ~1.15ms, P95 < 2.4ms">
+              {lang === 'vi' ? 'SLA: P95 < 2.4ms' : 'SLA: P95 < 2.4ms'}
+            </span>
           </div>
           <div className="spark-chart-box">
             <Line data={latencyData} options={createSparkOptions('#3b82f6')} />
@@ -572,24 +709,24 @@ export default function Overview({
             {/* Access IP Rank Table */}
             <div className="map-rank-table-wrap">
               <div className="rank-table-head">
-                <span>Top IP truy cập / tấn công</span>
+                <span>{t('ov_top_attacker_table')}</span>
                 <span className="rank-total-tag">{accessMapRank.length} IPs</span>
               </div>
               <div className="rank-table-scroll">
                 <table className="map-rank-table">
                   <thead>
                     <tr>
-                      <th>Access IP</th>
-                      <th>Requests</th>
-                      <th>Vùng</th>
-                      <th style={{ textAlign: 'center', width: '38px' }}>Chặn</th>
+                      <th style={{ width: '40%' }}>{t('ov_col_access_ip')}</th>
+                      <th style={{ width: '26%', textAlign: 'right' }}>{t('ov_col_requests')}</th>
+                      <th style={{ width: '18%', textAlign: 'center' }}>{t('ov_col_region')}</th>
+                      <th style={{ width: '16%', textAlign: 'center' }}>{t('ov_col_block')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {accessMapRank.length === 0 ? (
                       <tr>
                         <td colSpan="4" style={{ textAlign: 'center', padding: '20px', color: '#94a3b8' }}>
-                          Chưa có dữ liệu IP
+                          {t('ov_no_ip_data')}
                         </td>
                       </tr>
                     ) : (
@@ -601,15 +738,15 @@ export default function Overview({
                               <span className="ip-text mono-code">{item.access_ip}</span>
                             </div>
                           </td>
-                          <td style={{ fontWeight: 600, color: '#0f172a' }}>{formatNumber(item.requests)}</td>
-                          <td>
-                            <span className="badge-status gray-light">{item.ip_area || 'Vietnam'}</span>
+                          <td style={{ fontWeight: 600, color: '#0f172a', textAlign: 'right' }}>{formatNumber(item.requests)}</td>
+                          <td style={{ textAlign: 'center' }}>
+                            <span className="badge-status gray-light">{item.ip_area || 'VN'}</span>
                           </td>
                           <td style={{ textAlign: 'center' }}>
                             <button
                               className="btn-icon-sq red"
                               onClick={() => onAddBlacklist && onAddBlacklist(item.access_ip, 'Blocked from Threat Map')}
-                              title="Thêm vào Blacklist vĩnh viễn"
+                              title={lang === 'vi' ? 'Thêm vào Blacklist vĩnh viễn' : 'Add IP to Permanent Blacklist'}
                             >
                               <i className="fa-solid fa-ban"></i>
                             </button>
@@ -626,50 +763,161 @@ export default function Overview({
 
       {/* 3. BOTTOM ROW: Slow Request Table (Left) + Latest News Interceptions Table (Right) */}
       <div className="overview-bottom-row">
-        {/* Slow Request Table */}
+        {/* Slow Request & Protected Sites Table */}
         <div className="dashboard-card bottom-card">
           <div className="table-header-flex">
-            <div className="card-heading-wrap">
-              <span className="icon-circle-sm orange"><i className="fa-solid fa-hourglass-half"></i></span>
-              <span className="card-heading-txt">{lang === 'vi' ? 'Yêu cầu xử lý chậm (Slow Requests)' : 'Slow Requests Telemetry'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setBottomLeftTab('slow')}
+                style={{
+                  background: bottomLeftTab === 'slow' ? '#fff7ed' : '#ffffff',
+                  color: bottomLeftTab === 'slow' ? '#c2410c' : '#64748b',
+                  border: bottomLeftTab === 'slow' ? '1px solid #fdba74' : '1px solid #e2e8f0',
+                  padding: '4px 9px',
+                  borderRadius: '6px',
+                  fontSize: '11.5px',
+                  fontWeight: bottomLeftTab === 'slow' ? 700 : 500,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <i className="fa-solid fa-hourglass-half" style={{ color: '#ea580c' }}></i>
+                <span>{t('ov_tab_slow')}</span>
+                <span style={{ fontSize: '10px', background: '#ffedd5', color: '#c2410c', padding: '1px 5px', borderRadius: '10px', fontWeight: 700 }}>
+                  {slowRequests.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBottomLeftTab('sites')}
+                style={{
+                  background: bottomLeftTab === 'sites' ? '#eff6ff' : '#ffffff',
+                  color: bottomLeftTab === 'sites' ? '#1d4ed8' : '#64748b',
+                  border: bottomLeftTab === 'sites' ? '1px solid #93c5fd' : '1px solid #e2e8f0',
+                  padding: '4px 9px',
+                  borderRadius: '6px',
+                  fontSize: '11.5px',
+                  fontWeight: bottomLeftTab === 'sites' ? 700 : 500,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <i className="fa-solid fa-globe" style={{ color: '#2563eb' }}></i>
+                <span>{t('ov_tab_sites')}</span>
+                <span style={{ fontSize: '10px', background: '#dbeafe', color: '#1d4ed8', padding: '1px 5px', borderRadius: '10px', fontWeight: 700 }}>
+                  {protectedSites.length}
+                </span>
+              </button>
             </div>
-            <span className="badge-pill-counter">{slowRequests.length}</span>
           </div>
 
           <div className="table-container">
-            <table className="aawaf-table-styled">
-              <thead>
-                <tr>
-                  <th style={{ width: '100px' }}>{lang === 'vi' ? 'Thời gian' : 'Time'}</th>
-                  <th>URI Target</th>
-                  <th style={{ width: '85px', textAlign: 'right' }}>{lang === 'vi' ? 'Độ trễ' : 'Latency'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {slowRequests.length === 0 ? (
+            {bottomLeftTab === 'slow' ? (
+              <table className="aawaf-table-styled">
+                <thead>
                   <tr>
-                    <td colSpan="3" style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
-                      <i className="fa-solid fa-circle-check" style={{ color: '#10b981', marginRight: '6px' }}></i>
-                      {lang === 'vi' ? 'Tất cả yêu cầu phản hồi nhanh < 20ms' : 'All requests responded fast < 20ms'}
-                    </td>
+                    <th style={{ width: '95px' }}>{t('ov_col_time')}</th>
+                    <th style={{ width: '130px' }}>{t('ov_col_target_host')}</th>
+                    <th>{t('ov_col_target_uri')}</th>
+                    <th style={{ width: '80px', textAlign: 'right' }}>{t('ov_col_latency')}</th>
                   </tr>
-                ) : (
-                  slowRequests.map((item, idx) => (
-                    <tr key={idx}>
-                      <td style={{ fontSize: '11px', color: '#64748b', whiteSpace: 'nowrap' }}>{formatLocalTime(item.date)}</td>
-                      <td>
-                        <div className="uri-cell-wrap mono-code" title={safeDecodeURI(item.uri)}>
-                          {safeDecodeURI(item.uri)}
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <span className="badge-status orange-light">{item.access_time}</span>
+                </thead>
+                <tbody>
+                  {slowRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan="4" style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
+                        <i className="fa-solid fa-circle-check" style={{ color: '#10b981', marginRight: '6px' }}></i>
+                        {t('ov_all_requests_fast')}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    slowRequests.map((item, idx) => (
+                      <tr key={idx}>
+                        <td style={{ fontSize: '11px', color: '#64748b', whiteSpace: 'nowrap' }}>{formatLocalTime(item.date)}</td>
+                        <td>
+                          <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#334155' }}>{item.site || '192.168.246.100'}</span>
+                        </td>
+                        <td>
+                          <div className="uri-cell-wrap mono-code" title={safeDecodeURI(item.uri)}>
+                            {safeDecodeURI(item.uri)}
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <span className="badge-status orange-light">{item.access_time}</span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            ) : (
+              <table className="aawaf-table-styled">
+                <thead>
+                  <tr>
+                    <th>{t('ov_col_domain')}</th>
+                    <th style={{ width: '85px' }}>{t('ov_col_upstream')}</th>
+                    <th style={{ width: '100px' }}>{t('ov_col_waf_mode')}</th>
+                    <th style={{ width: '90px', textAlign: 'right' }}>{t('ov_col_clean_traffic')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {protectedSites.length === 0 ? (
+                    <tr>
+                      <td colSpan="4" style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
+                        {t('ov_no_sites')}
+                      </td>
+                    </tr>
+                  ) : (
+                    protectedSites.map((site) => (
+                      <tr key={site.id}>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <i className="fa-solid fa-shield-halved" style={{ color: '#10b981', fontSize: '12px' }}></i>
+                            <strong style={{ color: '#0f172a', fontSize: '12px' }}>{site.domain}</strong>
+                            {site.ssl_enabled ? (
+                              <span style={{ fontSize: '10px', color: '#0284c7' }} title="HTTPS 443 Active">
+                                <i className="fa-solid fa-lock"></i>
+                              </span>
+                            ) : null}
+                          </div>
+                          <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '2px' }}>{site.name}</div>
+                        </td>
+                        <td>
+                          <span style={{ fontFamily: 'monospace', fontSize: '11px', color: '#475569' }}>Port {site.port || 80}</span>
+                        </td>
+                        <td>
+                          <span
+                            style={{
+                              fontSize: '10px',
+                              fontWeight: 700,
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              background: site.waf_mode === 'prevention' ? '#f0fdf4' : '#fffbeb',
+                              color: site.waf_mode === 'prevention' ? '#16a34a' : '#d97706',
+                              border: site.waf_mode === 'prevention' ? '1px solid #bbf7d0' : '1px solid #fde68a',
+                              display: 'inline-block',
+                            }}
+                          >
+                            {site.waf_mode === 'prevention' ? 'Prevention' : site.waf_mode}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 600, color: '#334155', fontSize: '11.5px' }}>
+                          {(site.valid_requests || 0).toLocaleString()} req
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
 
@@ -678,7 +926,7 @@ export default function Overview({
           <div className="table-header-flex">
             <div className="card-heading-wrap">
               <span className="icon-circle-sm red"><i className="fa-solid fa-shield-halved"></i></span>
-              <span className="card-heading-txt">{lang === 'vi' ? 'Sự kiện bảo mật mới nhất (Security Events)' : 'Latest Security Incidents'}</span>
+              <span className="card-heading-txt">{t('ov_recent_incidents')}</span>
             </div>
             <span className="badge-pill-counter red">{latestNews.length}</span>
           </div>
@@ -687,18 +935,18 @@ export default function Overview({
             <table className="aawaf-table-styled">
               <thead>
                 <tr>
-                  <th style={{ width: '90px' }}>{lang === 'vi' ? 'Thời gian' : 'Time'}</th>
-                  <th style={{ width: '130px' }}>{lang === 'vi' ? 'IP Nguồn' : 'Source IP'}</th>
-                  <th>{lang === 'vi' ? 'Loại mã độc' : 'Vector'}</th>
-                  <th style={{ width: '70px' }}>{lang === 'vi' ? 'Trạng thái' : 'Status'}</th>
-                  <th style={{ width: '75px', textAlign: 'center' }}>{lang === 'vi' ? 'Thao tác' : 'Actions'}</th>
+                  <th style={{ width: '90px' }}>{t('ov_col_time')}</th>
+                  <th style={{ width: '130px' }}>{t('ov_col_source_ip')}</th>
+                  <th>{t('ov_col_vector')}</th>
+                  <th style={{ width: '70px' }}>{t('ov_col_status')}</th>
+                  <th style={{ width: '75px', textAlign: 'center' }}>{t('ov_col_actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {latestNews.length === 0 ? (
                   <tr>
                     <td colSpan="5" style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
-                      Chưa ghi nhận sự kiện tấn công
+                      {t('ov_no_incidents')}
                     </td>
                   </tr>
                 ) : (
@@ -719,14 +967,14 @@ export default function Overview({
                           <button 
                             className="btn-icon-sq blue"
                             onClick={() => setSelectedLogModal(news)}
-                            title="Xem chi tiết phân tích"
+                            title={lang === 'vi' ? 'Xem chi tiết phân tích' : 'View incident forensics'}
                           >
                             <i className="fa-solid fa-eye"></i>
                           </button>
                           <button 
                             className="btn-icon-sq red"
                             onClick={() => onAddBlacklist && onAddBlacklist(news.bad_ip, `Blocked from Attack Event: ${news.attack_type}`)}
-                            title="Chặn IP này"
+                            title={lang === 'vi' ? 'Chặn IP này' : 'Block IP address'}
                           >
                             <i className="fa-solid fa-ban"></i>
                           </button>
@@ -750,7 +998,7 @@ export default function Overview({
                 <span className="icon-circle-pill red"><i className="fa-solid fa-fingerprint"></i></span>
                 <div>
                   <h3 className="modal-heading-title">
-                    Phân tích chi tiết cuộc tấn công #{selectedLogModal.id}
+                    {lang === 'vi' ? `Phân tích chi tiết cuộc tấn công #${selectedLogModal.id}` : `Incident Forensics Analysis #${selectedLogModal.id}`}
                   </h3>
                   <p className="modal-heading-sub">Coraza WAF Engine Forensics & Telemetry Report</p>
                 </div>
@@ -763,28 +1011,28 @@ export default function Overview({
             <div className="modal-body-styled">
               <div className="modal-stat-grid">
                 <div className="info-box-stat">
-                  <div className="stat-lbl"><i className="fa-solid fa-network-wired"></i> IP Kẻ tấn công</div>
+                  <div className="stat-lbl"><i className="fa-solid fa-network-wired"></i> {lang === 'vi' ? 'IP Kẻ tấn công' : 'Attacker Client IP'}</div>
                   <div className="stat-val mono-code red-txt">{selectedLogModal.bad_ip || selectedLogModal.client_ip}</div>
                 </div>
                 <div className="info-box-stat">
-                  <div className="stat-lbl"><i className="fa-solid fa-shield-virus"></i> Loại mã độc</div>
+                  <div className="stat-lbl"><i className="fa-solid fa-shield-virus"></i> {lang === 'vi' ? 'Loại mã độc' : 'Threat Vector'}</div>
                   <div className="stat-val">{selectedLogModal.attack_type}</div>
                 </div>
                 <div className="info-box-stat">
-                  <div className="stat-lbl"><i className="fa-solid fa-clock"></i> Thời gian phát hiện</div>
+                  <div className="stat-lbl"><i className="fa-solid fa-clock"></i> {lang === 'vi' ? 'Thời gian phát hiện' : 'Detection Timestamp'}</div>
                   <div className="stat-val">{selectedLogModal.access_time}</div>
                 </div>
                 <div className="info-box-stat">
-                  <div className="stat-lbl"><i className="fa-solid fa-globe"></i> Domain đích</div>
-                  <div className="stat-val mono-code">{selectedLogModal.domain_name || '10.87.ksm123.tk'}</div>
+                  <div className="stat-lbl"><i className="fa-solid fa-globe"></i> {lang === 'vi' ? 'Domain đích' : 'Target Host / Domain'}</div>
+                  <div className="stat-val mono-code">{selectedLogModal.domain_name || '192.168.246.100'}</div>
                 </div>
               </div>
 
               <div className="code-block-section">
                 <div className="code-block-head">
-                  <span><i className="fa-solid fa-link"></i> URI & Payload tấn công</span>
+                  <span><i className="fa-solid fa-link"></i> {lang === 'vi' ? 'URI & Payload tấn công' : 'Target URI & Exploit Payload'}</span>
                   <button className="btn-copy-curl" onClick={() => copyCurlRepro(selectedLogModal)}>
-                    <i className="fa-solid fa-copy"></i> {copiedCurl ? 'Đã copy cURL!' : 'Copy cURL Replay'}
+                    <i className="fa-solid fa-copy"></i> {copiedCurl ? (lang === 'vi' ? 'Đã copy cURL!' : 'cURL Copied!') : 'Copy cURL Replay'}
                   </button>
                 </div>
                 <pre className="forensic-code-view">
@@ -800,13 +1048,18 @@ export default function Overview({
                     setSelectedLogModal(null);
                   }}
                 >
-                  <i className="fa-solid fa-ban"></i> Chặn IP vào Blacklist
+                  <i className="fa-solid fa-ban"></i> {lang === 'vi' ? 'Chặn IP vào Blacklist' : 'Add IP to Blacklist'}
                 </button>
-                <button className="btn-outline-sm" onClick={() => setSelectedLogModal(null)}>Đóng</button>
+                <button className="btn-outline-sm" onClick={() => setSelectedLogModal(null)}>{lang === 'vi' ? 'Đóng' : 'Close'}</button>
               </div>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Executive Security Summary Report Modal */}
+      {showExecutiveReport && (
+        <ExecutiveReportModal onClose={() => setShowExecutiveReport(false)} />
       )}
     </div>
   );

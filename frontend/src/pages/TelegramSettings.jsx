@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { wafApi } from '../api/client';
 
 export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
-  // Active Tab: 'telegram' | 'email'
+  // Active Tab: 'telegram' | 'email' | 'webhook'
   const [activeTab, setActiveTab] = useState('telegram');
 
   // Telegram States
@@ -14,6 +14,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
   const [verifying, setVerifying] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [demoRunning, setDemoRunning] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [toast, setToast] = useState(null);
   const [botInfo, setBotInfo] = useState(null);
 
@@ -27,6 +28,15 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
   const [savingEmail, setSavingEmail] = useState(false);
   const [sendingEmailTest, setSendingEmailTest] = useState(false);
   const [sendingReport, setSendingReport] = useState(false);
+
+  // Webhook States (Discord & Slack)
+  const [discordUrl, setDiscordUrl] = useState('');
+  const [discordEnabled, setDiscordEnabled] = useState(false);
+  const [slackUrl, setSlackUrl] = useState('');
+  const [slackEnabled, setSlackEnabled] = useState(false);
+  const [savingWebhook, setSavingWebhook] = useState(false);
+  const [testingDiscord, setTestingDiscord] = useState(false);
+  const [testingSlack, setTestingSlack] = useState(false);
 
   useEffect(() => {
     if (telegramConfig) {
@@ -45,6 +55,19 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
           setSenderEmail(cfg.sender_email || '');
           setAppPassword(cfg.app_password || '');
           setRecipient(cfg.recipient || '');
+        }
+      })
+      .catch(() => {});
+
+    // Load webhook settings (Discord & Slack)
+    wafApi
+      .getWebhooks()
+      .then((cfg) => {
+        if (cfg) {
+          setDiscordUrl(cfg.discord_url || '');
+          setDiscordEnabled(cfg.discord_enabled || false);
+          setSlackUrl(cfg.slack_url || '');
+          setSlackEnabled(cfg.slack_enabled || false);
         }
       })
       .catch(() => {});
@@ -113,7 +136,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
           showToast(true, `Kênh này đã có trong danh sách: ${newIdStr}`);
         }
       } else {
-        showToast(false, res.message || 'Chưa tìm thấy tin nhắn mới. Hãy mở Telegram gõ /link hoặc gửi tin nhắn cho bot rồi thử lại.');
+        showToast(false, res.message || 'Chưa tìm thấy tin nhắn mới. Hãy mở Telegram gõ /start hoặc /link vào bot rồi bấm lại nút này.');
       }
     } catch (err) {
       showToast(false, `Lỗi tìm Chat ID: ${err.message || err}`);
@@ -152,6 +175,18 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
       showToast(false, `Lỗi kích hoạt demo: ${err.message || err}`);
     } finally {
       setDemoRunning(false);
+    }
+  };
+
+  const handlePushArchiveTelegram = async () => {
+    setArchiving(true);
+    try {
+      const res = await wafApi.archiveLogsNow(0, true);
+      showToast(true, res.message || 'Đã nén kho lạnh và đẩy file sao lưu an toàn sang Telegram thành công!');
+    } catch (err) {
+      showToast(false, 'Lỗi đẩy bản sao lưu: ' + (err.message || err));
+    } finally {
+      setArchiving(false);
     }
   };
 
@@ -210,6 +245,56 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
     setSendingReport(false);
   };
 
+  const handleSaveWebhooks = async (e) => {
+    if (e) e.preventDefault();
+    setSavingWebhook(true);
+    try {
+      await wafApi.saveWebhooks({
+        discord_url: discordUrl.trim(),
+        discord_enabled: discordEnabled,
+        slack_url: slackUrl.trim(),
+        slack_enabled: slackEnabled,
+      });
+      showToast(true, 'Đã lưu cấu hình Webhook (Discord / Slack) thành công!');
+    } catch (err) {
+      showToast(false, `Lỗi lưu Webhook: ${err.message || err}`);
+    } finally {
+      setSavingWebhook(false);
+    }
+  };
+
+  const handleTestDiscord = async () => {
+    if (!discordUrl.trim()) {
+      showToast(false, 'Vui lòng nhập Discord Webhook URL trước khi thử nghiệm.');
+      return;
+    }
+    setTestingDiscord(true);
+    try {
+      const res = await wafApi.testDiscordWebhook(discordUrl.trim());
+      showToast(true, res.message || 'Đã gửi bản tin thử nghiệm thành công tới kênh Discord!');
+    } catch (err) {
+      showToast(false, `Lỗi gửi test Discord: ${err.message || err}`);
+    } finally {
+      setTestingDiscord(false);
+    }
+  };
+
+  const handleTestSlack = async () => {
+    if (!slackUrl.trim()) {
+      showToast(false, 'Vui lòng nhập Slack Webhook URL trước khi thử nghiệm.');
+      return;
+    }
+    setTestingSlack(true);
+    try {
+      const res = await wafApi.testSlackWebhook(slackUrl.trim());
+      showToast(true, res.message || 'Đã gửi bản tin thử nghiệm thành công tới kênh Slack!');
+    } catch (err) {
+      showToast(false, `Lỗi gửi test Slack: ${err.message || err}`);
+    } finally {
+      setTestingSlack(false);
+    }
+  };
+
   const targetList = chatId.split(',').map((s) => s.trim()).filter(Boolean);
 
   return (
@@ -245,179 +330,179 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
         </div>
       )}
 
-      {/* 1. Sleek KPI Metrics Strip (Matching BlackWhiteList style) */}
+      {/* Top Header Summary Strip */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
           gap: '12px',
-          marginBottom: '14px',
+          marginBottom: '16px',
         }}
       >
-        {/* Card 1: Telegram Status */}
+        {/* KPI 1 */}
         <div
           style={{
             background: '#ffffff',
             border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
+            borderRadius: '10px',
+            padding: '14px 18px',
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           }}
         >
           <div
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
+              width: '42px',
+              height: '42px',
+              borderRadius: '10px',
               background: enabled ? '#e0f2fe' : '#f1f5f9',
               color: enabled ? '#0284c7' : '#94a3b8',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '16px',
+              fontSize: '20px',
             }}
           >
             <i className="fa-brands fa-telegram"></i>
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              BOT TELEGRAM
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              KÊNH TELEGRAM SOC
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: enabled ? '#0284c7' : '#64748b', marginTop: '2px' }}>
-              {enabled ? 'Đang Hoạt Động' : 'Đang Tắt'}
+            <div style={{ fontSize: '16px', fontWeight: 800, color: enabled ? '#0284c7' : '#64748b', marginTop: '2px' }}>
+              {enabled ? 'Đang Kích Hoạt' : 'Chưa Kích Hoạt'}
             </div>
           </div>
         </div>
 
-        {/* Card 2: Channels Count */}
+        {/* KPI 2 */}
         <div
           style={{
             background: '#ffffff',
             border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
+            borderRadius: '10px',
+            padding: '14px 18px',
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           }}
         >
           <div
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
+              width: '42px',
+              height: '42px',
+              borderRadius: '10px',
               background: '#fef3c7',
               color: '#d97706',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '16px',
+              fontSize: '18px',
             }}
           >
-            <i className="fa-solid fa-users"></i>
+            <i className="fa-solid fa-bullhorn"></i>
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              KÊNH NHẬN TIN
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              KÊNH NHẬN TIN ĐÃ KẾT NỐI
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-              {targetList.length} <span style={{ fontSize: '11.5px', fontWeight: 500, color: '#64748b' }}>kênh đích</span>
+            <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+              {targetList.length} <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}>kênh/nhóm</span>
             </div>
           </div>
         </div>
 
-        {/* Card 3: Email SMTP Status */}
+        {/* KPI 3 */}
         <div
           style={{
             background: '#ffffff',
             border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
+            borderRadius: '10px',
+            padding: '14px 18px',
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           }}
         >
           <div
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
+              width: '42px',
+              height: '42px',
+              borderRadius: '10px',
               background: emailEnabled ? '#f3e8ff' : '#f1f5f9',
               color: emailEnabled ? '#7e22ce' : '#94a3b8',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '16px',
+              fontSize: '18px',
             }}
           >
             <i className="fa-solid fa-envelope"></i>
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              GMAIL BÁO CÁO
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              GMAIL BÁO CÁO SOC
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: emailEnabled ? '#7e22ce' : '#64748b', marginTop: '2px' }}>
-              {emailEnabled ? 'Đã Cấu Hình' : 'Chưa Bật'}
+            <div style={{ fontSize: '16px', fontWeight: 800, color: emailEnabled ? '#7e22ce' : '#64748b', marginTop: '2px' }}>
+              {emailEnabled ? 'Đã Cấu Hình' : 'Đang Tắt'}
             </div>
           </div>
         </div>
 
-        {/* Card 4: Remote Commands */}
+        {/* KPI 4 */}
         <div
           style={{
             background: '#ffffff',
             border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
+            borderRadius: '10px',
+            padding: '14px 18px',
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           }}
         >
           <div
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
+              width: '42px',
+              height: '42px',
+              borderRadius: '10px',
               background: '#dcfce7',
               color: '#15803d',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '16px',
+              fontSize: '18px',
             }}
           >
-            <i className="fa-solid fa-bolt"></i>
+            <i className="fa-solid fa-cloud-arrow-up"></i>
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              LỆNH REMOTE SOC
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              LƯU TRỮ LẠNH OFFSITE 3-2-1
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>
-              Inline Keyboards <span style={{ fontSize: '11px', color: '#16a34a' }}>● Active</span>
+            <div style={{ fontSize: '16px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>
+              .json.gz Telegram <span style={{ fontSize: '11px', color: '#16a34a' }}>● Sẵn sàng</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 2. Main White Container with Sub-Tab Switcher (Matching BlackWhiteList design) */}
+      {/* Main Container */}
       <div
         style={{
           background: '#ffffff',
           border: '1px solid #e2e8f0',
-          borderRadius: '10px',
-          padding: '16px 20px',
+          borderRadius: '12px',
+          padding: '20px 24px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         }}
       >
-        {/* Navigation Bar matching Blacklist / Whitelist tabs */}
+        {/* Sub-tab Switcher */}
         <div
           style={{
             display: 'flex',
@@ -430,7 +515,6 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
             marginBottom: '20px',
           }}
         >
-          {/* Sub-tab pills */}
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
@@ -439,23 +523,23 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                padding: '7px 16px',
+                padding: '8px 18px',
                 borderRadius: '8px',
                 border: activeTab === 'telegram' ? '1px solid #bae6fd' : '1px solid #e2e8f0',
                 background: activeTab === 'telegram' ? '#f0f9ff' : '#ffffff',
                 color: activeTab === 'telegram' ? '#0284c7' : '#64748b',
                 fontWeight: 700,
-                fontSize: '13px',
+                fontSize: '13.5px',
                 cursor: 'pointer',
                 transition: 'all 0.15s ease',
               }}
             >
               <i className="fa-brands fa-telegram" style={{ color: activeTab === 'telegram' ? '#0284c7' : '#94a3b8' }}></i>
-              <span>Kênh Telegram Bot</span>
+              <span>Cấu Hình Telegram Bot (Khuyên Dùng)</span>
               <span
                 style={{
                   fontSize: '11px',
-                  padding: '1px 6px',
+                  padding: '2px 8px',
                   borderRadius: '10px',
                   background: enabled ? '#dcfce7' : '#f1f5f9',
                   color: enabled ? '#15803d' : '#64748b',
@@ -473,23 +557,23 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                padding: '7px 16px',
+                padding: '8px 18px',
                 borderRadius: '8px',
                 border: activeTab === 'email' ? '1px solid #fbcfe8' : '1px solid #e2e8f0',
                 background: activeTab === 'email' ? '#fdf2f8' : '#ffffff',
                 color: activeTab === 'email' ? '#db2777' : '#64748b',
                 fontWeight: 700,
-                fontSize: '13px',
+                fontSize: '13.5px',
                 cursor: 'pointer',
                 transition: 'all 0.15s ease',
               }}
             >
               <i className="fa-solid fa-envelope" style={{ color: activeTab === 'email' ? '#db2777' : '#94a3b8' }}></i>
-              <span>Cảnh Báo & Báo Cáo Gmail</span>
+              <span>Cấu Hình Gmail Báo Cáo Định Kỳ</span>
               <span
                 style={{
                   fontSize: '11px',
-                  padding: '1px 6px',
+                  padding: '2px 8px',
                   borderRadius: '10px',
                   background: emailEnabled ? '#dcfce7' : '#f1f5f9',
                   color: emailEnabled ? '#15803d' : '#64748b',
@@ -499,174 +583,270 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 {emailEnabled ? 'Bật' : 'Tắt'}
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('webhook')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 18px',
+                borderRadius: '8px',
+                border: activeTab === 'webhook' ? '1px solid #c7d2fe' : '1px solid #e2e8f0',
+                background: activeTab === 'webhook' ? '#eef2ff' : '#ffffff',
+                color: activeTab === 'webhook' ? '#4f46e5' : '#64748b',
+                fontWeight: 700,
+                fontSize: '13.5px',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <i className="fa-solid fa-tower-broadcast" style={{ color: activeTab === 'webhook' ? '#4f46e5' : '#94a3b8' }}></i>
+              <span>Webhook SOC (Discord & Slack)</span>
+              <span
+                style={{
+                  fontSize: '11px',
+                  padding: '2px 8px',
+                  borderRadius: '10px',
+                  background: (discordEnabled || slackEnabled) ? '#dcfce7' : '#f1f5f9',
+                  color: (discordEnabled || slackEnabled) ? '#15803d' : '#64748b',
+                  fontWeight: 800,
+                }}
+              >
+                {(discordEnabled || slackEnabled) ? `${(discordEnabled ? 1 : 0) + (slackEnabled ? 1 : 0)} Bật` : 'Tắt'}
+              </span>
+            </button>
           </div>
 
-          <div style={{ fontSize: '12px', color: '#64748b' }}>
+          <div style={{ fontSize: '12.5px', color: '#64748b' }}>
             {activeTab === 'telegram' ? (
-              <span>Cảnh báo tức thời qua Telegram Bot API</span>
+              <span>Cảnh báo tức thời qua Telegram Bot API (Độ trễ &lt; 0.5s)</span>
+            ) : activeTab === 'email' ? (
+              <span>Báo cáo tuần/tháng qua Gmail TLS bảo mật</span>
             ) : (
-              <span>Gửi báo cáo an ninh qua giao thức SMTP TLS</span>
+              <span>Đẩy sự kiện tấn công theo thời gian thực tới Discord Embed & Slack Block Kit</span>
             )}
           </div>
         </div>
 
-        {/* TAB 1: TELEGRAM BOT */}
+        {/* TAB 1: TELEGRAM BOT - 3-STEP INTUITIVE WIZARD */}
         {activeTab === 'telegram' && (
-          <form onSubmit={handleSaveTelegram} style={{ maxWidth: '850px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              {/* Enable Switch */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '14px 18px',
-                  borderRadius: '10px',
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b' }}>
-                    Kích Hoạt Phát Thanh Cảnh Báo Telegram
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                    Tự động gửi thông báo khi Coraza phát hiện tấn công L7 hoặc khi có sự cố hệ thống
-                  </div>
-                </div>
-                <label className="switch-green" style={{ margin: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={enabled}
-                    onChange={(e) => setEnabled(e.target.checked)}
-                  />
-                  <span className="slider round"></span>
-                </label>
-              </div>
-
-              {/* Bot Token Field */}
+          <form onSubmit={handleSaveTelegram} style={{ maxWidth: '920px' }}>
+            {/* Master Switch on Top */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '16px 20px',
+                borderRadius: '12px',
+                background: enabled ? '#f0fdf4' : '#f8fafc',
+                border: enabled ? '1px solid #86efac' : '1px solid #e2e8f0',
+                marginBottom: '20px',
+              }}
+            >
               <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                  Bot Token <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="password"
-                    placeholder="VD: 8920491204:AAHZFy2PookU8fWtZsyeyhEj6ItrTq0ofUA"
-                    value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                    style={{
-                      flex: 1,
-                      height: '38px',
-                      padding: '0 12px',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '13px',
-                      fontFamily: 'monospace',
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleVerifyToken}
-                    disabled={verifying}
-                    style={{
-                      padding: '0 16px',
-                      height: '38px',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
-                      color: '#0f172a',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <i className={`fa-solid ${verifying ? 'fa-spinner fa-spin' : 'fa-check'}`}></i>
-                    <span>Kiểm Tra</span>
-                  </button>
+                <div style={{ fontSize: '14.5px', fontWeight: 800, color: enabled ? '#15803d' : '#1e293b' }}>
+                  KÍCH HOẠT HỆ THỐNG CẢNH BÁO TELEGRAM
                 </div>
-                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '5px' }}>
-                  Lấy token bằng cách chat với <strong>@BotFather</strong> trên Telegram.
+                <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
+                  Tự động gửi thông báo khi Coraza phát hiện tấn công L7 (SQLi/XSS/RCE/CC) hoặc khi IP bị cấm vào Blacklist.
                 </div>
               </div>
+              <label className="switch-green" style={{ margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                />
+                <span className="slider round"></span>
+              </label>
+            </div>
 
-              {/* Bot Verification Badge */}
-              {botInfo && (
+            {/* Step 1: Token */}
+            <div
+              style={{
+                padding: '18px 20px',
+                borderRadius: '12px',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                marginBottom: '16px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                <span
+                  style={{
+                    width: '26px',
+                    height: '26px',
+                    borderRadius: '50%',
+                    background: '#0284c7',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 800,
+                    fontSize: '12.5px',
+                  }}
+                >
+                  1
+                </span>
+                <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                  Nhập Telegram Bot Token
+                </span>
+                <span style={{ fontSize: '12px', color: '#ef4444' }}>*</span>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <input
+                  type="password"
+                  placeholder="VD: 8920491204:AAHZFy2PookU8fWtZsyeyhEj6ItrTq0ofUA"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  style={{
+                    flex: 1,
+                    height: '40px',
+                    padding: '0 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '13.5px',
+                    fontFamily: 'monospace',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleVerifyToken}
+                  disabled={verifying}
+                  style={{
+                    padding: '0 18px',
+                    height: '40px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#0f172a',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <i className={`fa-solid ${verifying ? 'fa-spinner fa-spin' : 'fa-circle-check'}`} style={{ color: '#0284c7' }}></i>
+                  <span>{verifying ? 'Đang kiểm tra...' : 'Kiểm Tra Token'}</span>
+                </button>
+              </div>
+
+              {botInfo ? (
                 <div
                   style={{
-                    padding: '12px 16px',
+                    marginTop: '12px',
+                    padding: '10px 14px',
                     borderRadius: '8px',
                     background: '#f0fdf4',
                     border: '1px solid #bbf7d0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
                     fontSize: '12.5px',
                     color: '#166534',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
                   }}
                 >
-                  <i className="fa-solid fa-circle-check" style={{ fontSize: '16px', color: '#16a34a' }}></i>
-                  <div>
-                    Bot xác thực: <strong>{botInfo.first_name}</strong> (<code>@{botInfo.username}</code>) · ID: {botInfo.id}
-                  </div>
+                  <i className="fa-solid fa-check-double" style={{ color: '#16a34a' }}></i>
+                  <span>
+                    Đã xác nhận bot: <strong>{botInfo.first_name}</strong> (<code>@{botInfo.username}</code>) — ID: {botInfo.id}
+                  </span>
+                </div>
+              ) : (
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '8px' }}>
+                  <i className="fa-solid fa-circle-question" style={{ marginRight: '6px' }}></i>
+                  Chưa có bot? Mở ứng dụng Telegram, tìm <strong>@BotFather</strong>, gửi lệnh <code>/newbot</code> để nhận token miễn phí.
                 </div>
               )}
+            </div>
 
-              {/* Chat ID Field */}
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                  Danh Sách Chat ID (Hỗ trợ vừa gửi Nhóm vừa gửi Cá nhân) <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="text"
-                    placeholder="VD: -1003880486094, 8732919865 (phân tách nhiều ID bằng dấu phẩy)"
-                    value={chatId}
-                    onChange={(e) => setChatId(e.target.value)}
-                    style={{
-                      flex: 1,
-                      height: '38px',
-                      padding: '0 12px',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '13px',
-                      fontFamily: 'monospace',
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleDetectChatId}
-                    disabled={detecting}
-                    style={{
-                      padding: '0 16px',
-                      height: '38px',
-                      borderRadius: '8px',
-                      border: '1px solid #bae6fd',
-                      background: '#f0f9ff',
-                      color: '#0284c7',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <i className={`fa-solid ${detecting ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
-                    <span>Dò Chat ID</span>
-                  </button>
-                </div>
-                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '5px' }}>
-                  Chat ID nhóm thường bắt đầu bằng dấu trừ <code>-100...</code>, Chat ID cá nhân là số nguyên dương.
-                </div>
+            {/* Step 2: Chat ID */}
+            <div
+              style={{
+                padding: '18px 20px',
+                borderRadius: '12px',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                marginBottom: '16px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                <span
+                  style={{
+                    width: '26px',
+                    height: '26px',
+                    borderRadius: '50%',
+                    background: '#0284c7',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 800,
+                    fontSize: '12.5px',
+                  }}
+                >
+                  2
+                </span>
+                <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                  Chọn Kênh Nhận Cảnh Báo (Chat ID)
+                </span>
+                <span style={{ fontSize: '12px', color: '#ef4444' }}>*</span>
               </div>
 
-              {/* Channels Preview */}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <input
+                  type="text"
+                  placeholder="VD: -1003880486094 (Nhóm SOC) hoặc 8732919865 (Cá nhân)"
+                  value={chatId}
+                  onChange={(e) => setChatId(e.target.value)}
+                  style={{
+                    flex: 1,
+                    height: '40px',
+                    padding: '0 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '13.5px',
+                    fontFamily: 'monospace',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleDetectChatId}
+                  disabled={detecting}
+                  style={{
+                    padding: '0 18px',
+                    height: '40px',
+                    borderRadius: '8px',
+                    border: '1px solid #bae6fd',
+                    background: '#f0f9ff',
+                    color: '#0284c7',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                  title="Tự động tìm kiếm ID nhóm hoặc người dùng gửi tin gần nhất"
+                >
+                  <i className={`fa-solid ${detecting ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
+                  <span>{detecting ? 'Đang dò...' : '✨ Tự Động Tìm Chat ID'}</span>
+                </button>
+              </div>
+
+              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '8px', lineHeight: 1.5 }}>
+                <i className="fa-solid fa-lightbulb" style={{ color: '#f59e0b', marginRight: '6px' }}></i>
+                <strong>Cách lấy Chat ID siêu nhanh:</strong> Thêm bot vào Nhóm hoặc mở chat với bot, gõ <code>/start</code> hoặc bất kỳ tin nhắn nào, sau đó bấm nút <b>"✨ Tự Động Tìm Chat ID"</b> ở trên. (ID Nhóm có dấu trừ <code>-100...</code>).
+              </div>
+
+              {/* Badges for targets */}
               {targetList.length > 0 && (
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
                   {targetList.map((id, idx) => {
                     const isGroup = id.startsWith('-');
                     return (
@@ -692,76 +872,48 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   })}
                 </div>
               )}
+            </div>
 
-              {/* Demo Ban 20s Card */}
-              <div
-                style={{
-                  background: '#fefce8',
-                  border: '1px solid #fef08a',
-                  borderRadius: '10px',
-                  padding: '16px',
-                }}
-              >
-                <div style={{ fontSize: '13px', fontWeight: 800, color: '#854d0e', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <i className="fa-solid fa-stopwatch"></i>
-                  Kịch Bản Thử Nghiệm: Chặn IP 20 Giây & Tự Động Gỡ Bỏ
-                </div>
-                <p style={{ fontSize: '12px', color: '#a16207', margin: '0 0 12px 0', lineHeight: 1.5 }}>
-                  Bấm nút bên dưới để mô phỏng sự cố: WAF sẽ cấm IP <code>203.0.113.88</code> trong đúng 20 giây, bot gửi thông báo vào Telegram, bảng Blacklist đếm ngược và tự động gỡ bỏ tức thời khi hết hạn!
-                </p>
-                <button
-                  type="button"
-                  onClick={handleSimulateDemoBan}
-                  disabled={demoRunning}
+            {/* Step 3: Quick Test & Backup Push */}
+            <div
+              style={{
+                padding: '18px 20px',
+                borderRadius: '12px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                marginBottom: '20px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+                <span
                   style={{
-                    padding: '8px 16px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: '#eab308',
-                    color: '#ffffff',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
-                >
-                  <i className={`fa-solid ${demoRunning ? 'fa-spinner fa-spin' : 'fa-bolt'}`}></i>
-                  <span>Bắt Đầu Demo Chặn 20s</span>
-                </button>
-              </div>
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: '10px', paddingTop: '10px' }}>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  style={{
-                    padding: '9px 24px',
-                    borderRadius: '8px',
-                    border: 'none',
+                    width: '26px',
+                    height: '26px',
+                    borderRadius: '50%',
                     background: '#10b981',
                     color: '#ffffff',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
+                    display: 'flex',
                     alignItems: 'center',
-                    gap: '8px',
-                    boxShadow: '0 2px 6px rgba(16, 185, 129, 0.25)',
+                    justifyContent: 'center',
+                    fontWeight: 800,
+                    fontSize: '12.5px',
                   }}
                 >
-                  <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
-                  <span>Lưu Cấu Hình Telegram</span>
-                </button>
+                  3
+                </span>
+                <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                  Kiểm Thử Thực Tế & Đẩy Sao Lưu Lạnh (Quy Tắc 3-2-1)
+                </span>
+              </div>
 
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+                {/* Action 1: Test Alert */}
                 <button
                   type="button"
                   onClick={handleTestTelegram}
                   disabled={testing}
                   style={{
-                    padding: '9px 18px',
+                    padding: '12px 16px',
                     borderRadius: '8px',
                     border: '1px solid #cbd5e1',
                     background: '#ffffff',
@@ -769,20 +921,103 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     fontSize: '13px',
                     fontWeight: 700,
                     cursor: 'pointer',
-                    display: 'inline-flex',
+                    display: 'flex',
                     alignItems: 'center',
-                    gap: '8px',
+                    gap: '10px',
+                    textAlign: 'left',
                   }}
                 >
-                  <i className={`fa-solid ${testing ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>
-                  <span>Gửi Bản Tin Thử Nghiệm</span>
+                  <i className={`fa-solid ${testing ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`} style={{ color: '#0284c7', fontSize: '16px' }}></i>
+                  <div>
+                    <div>Gửi Tin Cảnh Báo Mẫu</div>
+                    <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 500 }}>Kiểm tra nhận tin tức thời</div>
+                  </div>
+                </button>
+
+                {/* Action 2: Demo Ban 20s */}
+                <button
+                  type="button"
+                  onClick={handleSimulateDemoBan}
+                  disabled={demoRunning}
+                  style={{
+                    padding: '12px 16px',
+                    borderRadius: '8px',
+                    border: '1px solid #fef08a',
+                    background: '#fefce8',
+                    color: '#854d0e',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left',
+                  }}
+                >
+                  <i className={`fa-solid ${demoRunning ? 'fa-spinner fa-spin' : 'fa-stopwatch'}`} style={{ color: '#d97706', fontSize: '16px' }}></i>
+                  <div>
+                    <div>Demo Chặn IP 20 Giây</div>
+                    <div style={{ fontSize: '11px', color: '#a16207', fontWeight: 500 }}>Mô phỏng ban IP + auto-unban</div>
+                  </div>
+                </button>
+
+                {/* Action 3: Push Cold Archive */}
+                <button
+                  type="button"
+                  onClick={handlePushArchiveTelegram}
+                  disabled={archiving}
+                  style={{
+                    padding: '12px 16px',
+                    borderRadius: '8px',
+                    border: '1px solid #bbf7d0',
+                    background: '#f0fdf4',
+                    color: '#15803d',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    textAlign: 'left',
+                  }}
+                >
+                  <i className={`fa-solid ${archiving ? 'fa-spinner fa-spin' : 'fa-file-zipper'}`} style={{ color: '#16a34a', fontSize: '16px' }}></i>
+                  <div>
+                    <div>Đẩy File Nén .json.gz</div>
+                    <div style={{ fontSize: '11px', color: '#166534', fontWeight: 500 }}>Bắn sao lưu lạnh sang Telegram</div>
+                  </div>
                 </button>
               </div>
+            </div>
+
+            {/* Submit Button */}
+            <div style={{ display: 'flex', justifyContent: 'flex-start', gap: '12px' }}>
+              <button
+                type="submit"
+                disabled={saving}
+                style={{
+                  padding: '10px 28px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: '#0284c7',
+                  color: '#ffffff',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  boxShadow: '0 2px 6px rgba(2, 132, 199, 0.25)',
+                }}
+              >
+                <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
+                <span>{saving ? 'Đang lưu...' : 'Lưu Cấu Hình Telegram'}</span>
+              </button>
             </div>
           </form>
         )}
 
-        {/* TAB 2: EMAIL SMTP */}
+        {/* TAB 2: EMAIL / GMAIL CONFIG */}
         {activeTab === 'email' && (
           <form onSubmit={handleSaveEmail} style={{ maxWidth: '850px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -792,18 +1027,18 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '14px 18px',
-                  borderRadius: '10px',
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
+                  padding: '16px 20px',
+                  borderRadius: '12px',
+                  background: emailEnabled ? '#fdf2f8' : '#f8fafc',
+                  border: emailEnabled ? '1px solid #fbcfe8' : '1px solid #e2e8f0',
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b' }}>
-                    Kích Hoạt Gửi Báo Cáo Định Kỳ Qua Gmail
+                  <div style={{ fontSize: '14.5px', fontWeight: 800, color: emailEnabled ? '#db2777' : '#1e293b' }}>
+                    KÍCH HOẠT GỬI BÁO CÁO ĐỊNH KỲ QUA GMAIL
                   </div>
-                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                    Tổng hợp thống kê sự cố, tỷ lệ chặn và danh sách Top IP tấn công gửi về email
+                  <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
+                    Tổng hợp thống kê sự cố, tỷ lệ chặn và danh sách Top IP tấn công gửi về email quản trị viên.
                   </div>
                 </div>
                 <label className="switch-green" style={{ margin: 0 }}>
@@ -828,11 +1063,11 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   onChange={(e) => setRecipient(e.target.value)}
                   style={{
                     width: '100%',
-                    height: '38px',
-                    padding: '0 12px',
+                    height: '40px',
+                    padding: '0 14px',
                     borderRadius: '8px',
                     border: '1px solid #cbd5e1',
-                    fontSize: '13px',
+                    fontSize: '13.5px',
                   }}
                 />
               </div>
@@ -850,11 +1085,11 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     onChange={(e) => setSenderEmail(e.target.value)}
                     style={{
                       width: '100%',
-                      height: '38px',
-                      padding: '0 12px',
+                      height: '40px',
+                      padding: '0 14px',
                       borderRadius: '8px',
                       border: '1px solid #cbd5e1',
-                      fontSize: '13px',
+                      fontSize: '13.5px',
                     }}
                   />
                 </div>
@@ -870,20 +1105,20 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     onChange={(e) => setAppPassword(e.target.value)}
                     style={{
                       width: '100%',
-                      height: '38px',
-                      padding: '0 12px',
+                      height: '40px',
+                      padding: '0 14px',
                       borderRadius: '8px',
                       border: '1px solid #cbd5e1',
-                      fontSize: '13px',
+                      fontSize: '13.5px',
                       fontFamily: 'monospace',
                     }}
                   />
                 </div>
               </div>
 
-              <div style={{ padding: '12px 14px', borderRadius: '8px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '12px', color: '#1e40af' }}>
+              <div style={{ padding: '12px 16px', borderRadius: '8px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '12px', color: '#1e40af', lineHeight: 1.5 }}>
                 <i className="fa-solid fa-circle-info" style={{ marginRight: '6px' }}></i>
-                <strong>Cách tạo App Password:</strong> Mở <code>myaccount.google.com</code> → Bảo mật → Xác minh 2 bước → Mật khẩu ứng dụng (App Passwords) → Tạo mật khẩu 16 chữ cái cho WAF.
+                <strong>Cách tạo App Password 16 chữ cái cho Gmail:</strong> Mở <code>myaccount.google.com</code> → Bảo mật → Xác minh 2 bước → Mật khẩu ứng dụng (App Passwords) → Đặt tên "WAF Enterprise" để tạo.
               </div>
 
               {/* Action Buttons */}
@@ -892,12 +1127,12 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   type="submit"
                   disabled={savingEmail}
                   style={{
-                    padding: '9px 24px',
+                    padding: '10px 24px',
                     borderRadius: '8px',
                     border: 'none',
                     background: '#10b981',
                     color: '#ffffff',
-                    fontSize: '13px',
+                    fontSize: '13.5px',
                     fontWeight: 700,
                     cursor: 'pointer',
                     display: 'inline-flex',
@@ -915,7 +1150,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   onClick={handleTestEmail}
                   disabled={sendingEmailTest}
                   style={{
-                    padding: '9px 18px',
+                    padding: '10px 18px',
                     borderRadius: '8px',
                     border: '1px solid #cbd5e1',
                     background: '#ffffff',
@@ -928,7 +1163,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     gap: '8px',
                   }}
                 >
-                  <i className={`fa-solid ${sendingEmailTest ? 'fa-spinner fa-spin' : 'fa-envelope'}`}></i>
+                  <i className={`fa-solid ${sendingEmailTest ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>
                   <span>Gửi Email Thử Nghiệm</span>
                 </button>
 
@@ -937,7 +1172,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   onClick={handleSendReportNow}
                   disabled={sendingReport}
                   style={{
-                    padding: '9px 18px',
+                    padding: '10px 18px',
                     borderRadius: '8px',
                     border: '1px solid #fca5a5',
                     background: '#fef2f2',
@@ -952,6 +1187,274 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 >
                   <i className={`fa-solid ${sendingReport ? 'fa-spinner fa-spin' : 'fa-file-pdf'}`}></i>
                   <span>Trích Xuất & Gửi Báo Cáo Ngay</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* TAB 3: WEBHOOK DISPATCHER (DISCORD & SLACK) */}
+        {activeTab === 'webhook' && (
+          <form onSubmit={handleSaveWebhooks} style={{ maxWidth: '920px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {/* Introduction Banner */}
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%)',
+                  border: '1px solid #c7d2fe',
+                  borderRadius: '12px',
+                  padding: '16px 20px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '14px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '42px',
+                    height: '42px',
+                    borderRadius: '10px',
+                    background: '#6366f1',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '20px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <i className="fa-solid fa-tower-broadcast"></i>
+                </div>
+                <div>
+                  <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#3730a3' }}>
+                    MULTI-CHANNEL WEBHOOK DISPATCHER (DISCORD & SLACK)
+                  </div>
+                  <div style={{ fontSize: '12.5px', color: '#4f46e5', marginTop: '2px' }}>
+                    Tự động đồng bộ các cảnh báo tấn công Tầng 7 (SQLi, XSS, RCE, Path Traversal) trực tiếp vào kênh điều hành SOC của doanh nghiệp qua Webhook tiêu chuẩn.
+                  </div>
+                </div>
+              </div>
+
+              {/* CARD 1: DISCORD WEBHOOK */}
+              <div
+                style={{
+                  background: '#ffffff',
+                  border: discordEnabled ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  padding: '20px',
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '8px',
+                        background: '#5865F2',
+                        color: '#fff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '18px',
+                      }}
+                    >
+                      <i className="fa-brands fa-discord"></i>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                        Discord Webhook Alert (Rich Embeds)
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>
+                        Gửi thẻ thông tin màu đỏ chi tiết kèm thông tin GeoIP và Rule vi phạm
+                      </div>
+                    </div>
+                  </div>
+
+                  <label className="switch-green" style={{ margin: 0 }}>
+                    <input
+                      type="checkbox"
+                      checked={discordEnabled}
+                      onChange={(e) => setDiscordEnabled(e.target.checked)}
+                    />
+                    <span className="slider round"></span>
+                  </label>
+                </div>
+
+                <div style={{ marginBottom: '12px' }}>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Discord Webhook URL
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://discord.com/api/webhooks/123456789/abcdef..."
+                    value={discordUrl}
+                    onChange={(e) => setDiscordUrl(e.target.value)}
+                    style={{
+                      width: '100%',
+                      height: '40px',
+                      padding: '0 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '13px',
+                      fontFamily: 'monospace',
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    onClick={handleTestDiscord}
+                    disabled={testingDiscord || !discordUrl.trim()}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: '8px',
+                      border: '1px solid #c7d2fe',
+                      background: '#eef2ff',
+                      color: '#4f46e5',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: testingDiscord || !discordUrl.trim() ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      opacity: testingDiscord || !discordUrl.trim() ? 0.6 : 1,
+                    }}
+                  >
+                    <i className={`fa-solid ${testingDiscord ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>
+                    <span>{testingDiscord ? 'Đang gửi...' : 'Gửi Thử Nghiệm Discord'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* CARD 2: SLACK WEBHOOK */}
+              <div
+                style={{
+                  background: '#ffffff',
+                  border: slackEnabled ? '1.5px solid #10b981' : '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  padding: '20px',
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '8px',
+                        background: '#4A154B',
+                        color: '#fff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '18px',
+                      }}
+                    >
+                      <i className="fa-brands fa-slack"></i>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                        Slack Incoming Webhook (Block Kit)
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>
+                        Thông báo kênh Incident Response của đội ngũ vận hành SOC qua Slack
+                      </div>
+                    </div>
+                  </div>
+
+                  <label className="switch-green" style={{ margin: 0 }}>
+                    <input
+                      type="checkbox"
+                      checked={slackEnabled}
+                      onChange={(e) => setSlackEnabled(e.target.checked)}
+                    />
+                    <span className="slider round"></span>
+                  </label>
+                </div>
+
+                <div style={{ marginBottom: '12px' }}>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Slack Incoming Webhook URL
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://hooks.example.com/services/your-slack-webhook"
+                    value={slackUrl}
+                    onChange={(e) => setSlackUrl(e.target.value)}
+                    style={{
+                      width: '100%',
+                      height: '40px',
+                      padding: '0 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '13px',
+                      fontFamily: 'monospace',
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    onClick={handleTestSlack}
+                    disabled={testingSlack || !slackUrl.trim()}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: '8px',
+                      border: '1px solid #a7f3d0',
+                      background: '#ecfdf5',
+                      color: '#059669',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: testingSlack || !slackUrl.trim() ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      opacity: testingSlack || !slackUrl.trim() ? 0.6 : 1,
+                    }}
+                  >
+                    <i className={`fa-solid ${testingSlack ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>
+                    <span>{testingSlack ? 'Đang gửi...' : 'Gửi Thử Nghiệm Slack'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Guide Note */}
+              <div style={{ padding: '12px 16px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '12px', color: '#475569', lineHeight: 1.6 }}>
+                <i className="fa-solid fa-circle-info" style={{ color: '#0284c7', marginRight: '6px' }}></i>
+                <strong>Hướng dẫn tạo Webhook:</strong>
+                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                  <li><strong>Discord:</strong> Vào Cài đặt máy chủ → Tích hợp (Integrations) → Webhooks → Tạo Webhook mới → Sao chép URL.</li>
+                  <li><strong>Slack:</strong> Vào <code>api.slack.com/apps</code> → Tạo App → Kích hoạt <em>Incoming Webhooks</em> → Thêm Webhook vào kênh của bạn.</li>
+                </ul>
+              </div>
+
+              {/* Submit Button */}
+              <div style={{ display: 'flex', gap: '12px', paddingTop: '6px' }}>
+                <button
+                  type="submit"
+                  disabled={savingWebhook}
+                  style={{
+                    padding: '10px 26px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#6366f1',
+                    color: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    boxShadow: '0 2px 6px rgba(99, 102, 241, 0.25)',
+                  }}
+                >
+                  <i className={`fa-solid ${savingWebhook ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
+                  <span>{savingWebhook ? 'Đang lưu...' : 'Lưu Cấu Hình Webhook'}</span>
                 </button>
               </div>
             </div>

@@ -101,6 +101,15 @@ func CreateCustomRule(c *gin.Context) {
 		}
 	}
 
+	req.SecRule = services.SanitizeSecRule(req.SecRule)
+	if strings.EqualFold(req.Severity, "HIGH") {
+		req.Severity = "CRITICAL"
+	} else if strings.EqualFold(req.Severity, "MEDIUM") {
+		req.Severity = "WARNING"
+	} else if strings.EqualFold(req.Severity, "LOW") {
+		req.Severity = "NOTICE"
+	}
+
 	if req.Severity == "" {
 		req.Severity = "CRITICAL"
 	}
@@ -155,6 +164,17 @@ func UpdateCustomRule(c *gin.Context) {
 	if req.SecRule != "" && !strings.HasPrefix(strings.ToLower(req.SecRule), "secrule ") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Quy tắc phải bắt đầu bằng 'SecRule '"})
 		return
+	}
+
+	if req.SecRule != "" {
+		req.SecRule = services.SanitizeSecRule(req.SecRule)
+	}
+	if strings.EqualFold(req.Severity, "HIGH") {
+		req.Severity = "CRITICAL"
+	} else if strings.EqualFold(req.Severity, "MEDIUM") {
+		req.Severity = "WARNING"
+	} else if strings.EqualFold(req.Severity, "LOW") {
+		req.Severity = "NOTICE"
 	}
 
 	_, err := database.DB.Exec(`

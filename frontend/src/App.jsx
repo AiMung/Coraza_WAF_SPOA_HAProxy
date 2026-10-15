@@ -14,7 +14,10 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { wafApi, WS_URL } from './api/client';
 import { useLanguage } from './i18n/LanguageContext';
 import { useAuth } from './context/AuthContext';
+import { useModal } from './context/ModalContext';
 import LoginModal from './components/LoginModal';
+import MobileQRApproval from './pages/MobileQRApproval';
+import CouncilDemoModal from './components/CouncilDemoModal';
 
 
 
@@ -40,9 +43,25 @@ const playAlertChime = () => {
 };
 
 export default function App() {
+  const modal = useModal();
   const [activeTab, setActiveTab] = useState('overview');
-  const [stats, setStats] = useState({});
-  const [logs, setLogs] = useState([]);
+  // SWR: Initialize with cached data from sessionStorage for 0ms instant dashboard render
+  const [stats, setStats] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem('aawaf_cached_stats');
+      return cached ? JSON.parse(cached) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [logs, setLogs] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem('aawaf_cached_logs');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
   const [liveLogs, setLiveLogs] = useState([]);
   const [ipRules, setIpRules] = useState([]);
   const [rules, setRules] = useState([]);
@@ -57,10 +76,13 @@ export default function App() {
   const [totalLogsCount, setTotalLogsCount] = useState(0);
 
   const [showAddIPModal, setShowAddIPModal] = useState(false);
+  const [showDemoModal, setShowDemoModal] = useState(false);
   const [newIP, setNewIP] = useState('');
   const [newIPType, setNewIPType] = useState('blacklist');
   const [newIPReason, setNewIPReason] = useState('');
   const [newIPDuration, setNewIPDuration] = useState('15m');
+  const [newIPCustomNum, setNewIPCustomNum] = useState(10);
+  const [newIPCustomUnit, setNewIPCustomUnit] = useState('m');
 
   const liveEnabledRef = useRef(liveEnabled);
   const soundEnabledRef = useRef(soundEnabled);
@@ -76,19 +98,27 @@ export default function App() {
 
   const loadStats = useCallback(async (nextRange = range, nextCat = category) => {
     try {
-      setStats(await wafApi.stats(nextRange, nextCat));
+      const fresh = await wafApi.stats(nextRange, nextCat);
+      setStats(fresh);
+      try {
+        sessionStorage.setItem('aawaf_cached_stats', JSON.stringify(fresh));
+      } catch {}
     } catch (e) {
       console.error('Failed to load stats:', e);
     }
   }, [range, category]);
 
-  const loadLogs = useCallback(async (ip = '', type = '', q = '') => {
+  const loadLogs = useCallback(async (ip = '', type = '', q = '', limit = 500) => {
     try {
-      const data = await wafApi.logs({ limit: 2000, ip, type, q });
-      setLogs(data.data || []);
+      const data = await wafApi.logs({ limit, ip, type, q });
+      const fetched = data?.data || [];
+      setLogs(fetched);
       if (data && typeof data.total_count === 'number') {
         setTotalLogsCount(data.total_count);
       }
+      try {
+        sessionStorage.setItem('aawaf_cached_logs', JSON.stringify(fetched.slice(0, 50)));
+      } catch {}
     } catch (e) {
       console.error('Failed to load logs:', e);
     }
@@ -131,11 +161,20 @@ export default function App() {
 
   useEffect(() => {
     loadStats();
-    loadLogs();
+    loadLogs('', '', '', 50); // Fast lightweight payload for initial overview
     loadIPRules();
     loadRules();
     loadTelegram();
+  }, [loadStats, loadLogs, loadIPRules, loadRules, loadTelegram]);
 
+  // Always refresh full logs whenever navigating to the logs tab
+  useEffect(() => {
+    if (activeTab === 'logs') {
+      loadLogs('', '', '', 500);
+    }
+  }, [activeTab, loadLogs]);
+
+  useEffect(() => {
     let socket = null;
     let reconnectTimeout = null;
 
@@ -283,12 +322,23 @@ const isValidIPOrCIDR = (val) => {
       showToast('Định dạng IP/CIDR không hợp lệ! Ví dụ đúng: 192.168.1.1 hoặc 192.168.1.0/24', 'err');
       return;
     }
+
+    let finalDuration = newIPDuration;
+    if (newIPType === 'blacklist' && newIPDuration === 'custom') {
+      const num = parseInt(newIPCustomNum, 10);
+      if (isNaN(num) || num <= 0) {
+        showToast('Vui lòng nhập số lượng thời gian hợp lệ lớn hơn 0', 'err');
+        return;
+      }
+      finalDuration = `${num}${newIPCustomUnit}`;
+    }
+
     try {
       await wafApi.addIpRule({
         ip: trimmedIP,
         rule_type: newIPType,
         reason: newIPReason.trim() || (newIPType === 'blacklist' ? 'Thủ công từ Dashboard' : 'Whitelist tin cậy'),
-        duration: newIPType === 'blacklist' ? newIPDuration : 'permanent',
+        duration: newIPType === 'blacklist' ? finalDuration : 'permanent',
       });
       setShowAddIPModal(false);
       setNewIP('');
@@ -298,7 +348,7 @@ const isValidIPOrCIDR = (val) => {
       loadStats();
       showToast(
         newIPType === 'blacklist'
-          ? `Đã thêm ${trimmedIP} vào Blacklist (Cấm ${newIPDuration === 'permanent' ? 'vĩnh viễn' : newIPDuration})`
+          ? `Đã thêm ${trimmedIP} vào Blacklist (Cấm ${finalDuration === 'permanent' ? 'vĩnh viễn' : finalDuration})`
           : `Đã thêm ${trimmedIP} vào Whitelist (Miễn trừ kiểm tra WAF)`
       );
     } catch (e) {
@@ -306,26 +356,40 @@ const isValidIPOrCIDR = (val) => {
     }
   };
 
-  const handleDeleteIPRule = async (id) => {
-    if (!window.confirm('Xác nhận xóa quy tắc IP này?')) return;
+  const handleDeleteIPRule = async (id, ip = '', silent = false) => {
+    if (!silent) {
+      const ok = await modal.confirm({
+        title: 'Gỡ Bỏ Quy Tắc IP',
+        message: `Bạn có chắc chắn muốn gỡ bỏ quy tắc đối với IP ${ip || ''}? Địa chỉ này sẽ được giải phóng ngay lập tức trên HAProxy.`,
+        confirmText: 'Gỡ Bỏ IP',
+        cancelText: 'Hủy Bỏ',
+        variant: 'danger',
+      });
+      if (!ok) return;
+    }
     try {
       await wafApi.deleteIpRule(id);
       loadIPRules();
       loadStats();
-      showToast('Đã xóa quy tắc IP');
+      if (!silent) {
+        showToast(`Đã gỡ bỏ quy tắc IP ${ip || ''}`);
+      } else {
+        showToast(`⚡ IP ${ip || ''} đã hết hạn cấm và được tự động giải phóng!`);
+      }
     } catch (e) {
       console.error(e);
-      showToast(String(e.message || e), 'err');
+      if (!silent) showToast(String(e.message || e), 'err');
     }
   };
 
-  const handleQuickExtendIP = async (ip, extraDuration = '15m') => {
+  const handleQuickExtendIP = async (ip, extraDuration = '15m', isCumulative = true) => {
     try {
       await wafApi.addIpRule({
         ip,
         rule_type: 'blacklist',
         duration: extraDuration,
-        reason: 'Gia hạn cấm qua Quick Action',
+        extend: isCumulative,
+        reason: 'Gia hạn lệnh cấm',
       });
       loadIPRules();
       showToast(`Đã gia hạn cấm ${ip} thêm ${extraDuration}`);
@@ -360,6 +424,11 @@ const isValidIPOrCIDR = (val) => {
     );
   }
 
+  // Mobile QR Authorization Route (Accessible via smartphone camera scan)
+  if (window.location.pathname === '/qr-auth' || (window.location.search && window.location.search.includes('ticket='))) {
+    return <MobileQRApproval />;
+  }
+
   if (!isAuthenticated) {
     return <LoginModal />;
   }
@@ -377,12 +446,15 @@ const isValidIPOrCIDR = (val) => {
           title={pageTitles[activeTab] || 'Overview'}
           stats={stats}
           wsConnected={wsConnected}
+          soundEnabled={soundEnabled}
+          setSoundEnabled={setSoundEnabled}
           onRefresh={() => {
             loadStats();
             loadLogs();
             loadIPRules();
           }}
           onSimulateAttack={handleSimulateAttack}
+          onOpenDemo={() => setShowDemoModal(true)}
         />
 
         <div className="aawaf-content">
@@ -470,7 +542,7 @@ const isValidIPOrCIDR = (val) => {
                   type="text"
                   className="form-ctrl"
                   style={{ width: '100%' }}
-                  placeholder="e.g. 192.168.1.100"
+                  placeholder="VD: 192.168.246.55 hoặc 192.168.1.0/24 (Subnet CIDR)"
                   value={newIP}
                   onChange={(e) => setNewIP(e.target.value)}
                 />
@@ -495,16 +567,45 @@ const isValidIPOrCIDR = (val) => {
                     value={newIPDuration}
                     onChange={(e) => setNewIPDuration(e.target.value)}
                   >
-                    <option value="20s">⚡ 20 giây (Demo nhanh & Tự động gỡ)</option>
+                    <option value="20s">⚡ 20 giây (Kịch bản Demo Hội Đồng - Tự động gỡ)</option>
+                    <option value="5m">⏱️ 5 phút</option>
                     <option value="15m">⏳ 15 phút (Khuyên dùng để tránh False Positive)</option>
                     <option value="30m">⏳ 30 phút</option>
-                    <option value="1h">⏳ 1 giờ</option>
-                    <option value="6h">⏳ 6 giờ</option>
-                    <option value="24h">⏳ 24 giờ (1 ngày)</option>
-                    <option value="7d">⏳ 7 ngày</option>
+                    <option value="1h">🕐 1 giờ</option>
+                    <option value="6h">🕒 6 giờ</option>
+                    <option value="24h">🕛 24 giờ (1 ngày)</option>
+                    <option value="7d">📅 7 ngày</option>
                     <option value="permanent">🔒 Vô thời hạn (Cấm vĩnh viễn)</option>
+                    <option value="custom">✍️ Tùy chỉnh tự do (Custom minutes/hours/days)...</option>
                   </select>
-                  <small style={{ color: '#64748b', fontSize: '11px', marginTop: '4px', display: 'block' }}>
+
+                  {newIPDuration === 'custom' && (
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px', alignItems: 'center' }}>
+                      <span style={{ fontSize: '12px', color: '#64748b' }}>Thời gian:</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="999"
+                        className="form-ctrl"
+                        style={{ width: '80px' }}
+                        value={newIPCustomNum}
+                        onChange={(e) => setNewIPCustomNum(e.target.value)}
+                      />
+                      <select
+                        className="form-ctrl"
+                        style={{ flex: 1 }}
+                        value={newIPCustomUnit}
+                        onChange={(e) => setNewIPCustomUnit(e.target.value)}
+                      >
+                        <option value="s">Giây (s)</option>
+                        <option value="m">Phút (m)</option>
+                        <option value="h">Giờ (h)</option>
+                        <option value="d">Ngày (d)</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <small style={{ color: '#64748b', fontSize: '11px', marginTop: '5px', display: 'block' }}>
                     Hết thời gian đếm ngược, hệ thống WAF sẽ tự động mở khóa và phục hồi quyền truy cập.
                   </small>
                 </div>
@@ -530,6 +631,18 @@ const isValidIPOrCIDR = (val) => {
           </div>
         </div>
       )}
+
+      {/* Council Test Suite & Live Demo Hub Modal */}
+      <CouncilDemoModal
+        isOpen={showDemoModal}
+        onClose={() => setShowDemoModal(false)}
+        onRefresh={() => {
+          loadStats();
+          loadLogs();
+          loadIPRules();
+        }}
+        setActiveTab={setActiveTab}
+      />
     </div>
   );
 }

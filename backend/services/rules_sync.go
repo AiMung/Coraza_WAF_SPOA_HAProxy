@@ -6,12 +6,26 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"waf-backend/database"
 )
 
-var rulesSyncMu sync.Mutex
+var (
+	rulesSyncMu sync.Mutex
+	reSevHigh   = regexp.MustCompile(`(?i)severity:\s*['"]?HIGH['"]?`)
+	reSevMed    = regexp.MustCompile(`(?i)severity:\s*['"]?MEDIUM['"]?`)
+	reSevLow    = regexp.MustCompile(`(?i)severity:\s*['"]?LOW['"]?`)
+)
+
+func SanitizeSecRule(rule string) string {
+	r := rule
+	r = reSevHigh.ReplaceAllString(r, "severity:'CRITICAL'")
+	r = reSevMed.ReplaceAllString(r, "severity:'WARNING'")
+	r = reSevLow.ReplaceAllString(r, "severity:'NOTICE'")
+	return r
+}
 
 // SyncCustomRulesToFile writes all active custom rules to custom_rules.conf and reloads Coraza SPOA
 func SyncCustomRulesToFile() error {
@@ -49,6 +63,7 @@ func SyncCustomRulesToFile() error {
 				sb.WriteString(fmt.Sprintf("# Description: %s\n", desc))
 			}
 			trimmed := strings.TrimSpace(secRule)
+			trimmed = SanitizeSecRule(trimmed)
 			sb.WriteString(trimmed)
 			sb.WriteString("\n\n")
 		}

@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise SSO &amp; Auth Portal — Protected by DLU aaWAF</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --emerald: #059669;
+            --rose: #e11d48;
+            --amber: #d97706;
+            --purple: #9333ea;
+            --slate-50: #f8fafc;
+            --slate-100: #f1f5f9;
+            --slate-200: #e2e8f0;
+            --slate-300: #cbd5e1;
+            --slate-600: #475569;
+            --slate-800: #1e293b;
+            --slate-900: #0f172a;
+            --font-sans: 'Plus Jakarta Sans', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-sans); }
+        body { background-color: #f8fafc; color: var(--slate-900); min-height: 100vh; display: flex; flex-direction: column; }
+
+        /* Security Bar */
+        .sec-top-bar {
+            background: #ffffff;
+            border-bottom: 1px solid var(--slate-200);
+            padding: 8px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11.5px;
+        }
+        .sec-badges { display: flex; gap: 8px; align-items: center; }
+        .sec-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-weight: 700;
+        }
+        .badge-waf { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .badge-proxy { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+        .badge-mode { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+        /* Navigation Bar */
+        .navbar {
+            background: #ffffff;
+            border-bottom: 1px solid var(--slate-200);
+            padding: 14px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+        .brand-icon {
+            width: 38px;
+            height: 38px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 18px;
+        }
+        .brand-text h1 { font-size: 16px; font-weight: 800; color: var(--slate-900); }
+        .brand-text p { font-size: 11px; color: var(--slate-600); }
+
+        .nav-links { display: flex; gap: 10px; }
+        .btn-nav {
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 12.5px;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid var(--slate-200);
+            background: #ffffff;
+            color: var(--slate-800);
+            transition: all 0.15s;
+        }
+        .btn-nav:hover { background: var(--slate-50); border-color: var(--slate-300); }
+
+        /* Main Container */
+        .main-container {
+            max-width: 900px;
+            margin: 32px auto;
+            padding: 0 16px;
+            width: 100%;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Testbed Guidance Banner */
+        .guidance-box {
+            width: 100%;
+            background: #ffffff;
+            border: 1px solid var(--slate-200);
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .guidance-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            background: #eff6ff;
+            color: #2563eb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+        .guidance-text h3 { font-size: 14px; font-weight: 800; color: var(--slate-900); margin-bottom: 4px; }
+        .guidance-text p { font-size: 12.5px; color: var(--slate-600); line-height: 1.5; }
+
+        /* Login Grid: Form on Left, Payload Chips on Right */
+        .auth-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            width: 100%;
+        }
+
+        /* Login Card */
+        .login-card {
+            background: #ffffff;
+            border: 1px solid var(--slate-200);
+            border-radius: 14px;
+            padding: 28px 24px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+        }
+        .login-card h2 { font-size: 18px; font-weight: 800; color: var(--slate-900); margin-bottom: 6px; }
+        .login-card p.subtitle { font-size: 12.5px; color: var(--slate-600); margin-bottom: 20px; }
+
+        .form-group { margin-bottom: 16px; }
+        .form-label { display: block; font-size: 12px; font-weight: 700; color: var(--slate-800); margin-bottom: 6px; }
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .input-icon {
+            position: absolute;
+            left: 12px;
+            color: #94a3b8;
+            font-size: 14px;
+        }
+        .form-input {
+            width: 100%;
+            padding: 10px 12px 10px 36px;
+            border: 1px solid var(--slate-300);
+            border-radius: 8px;
+            font-size: 13px;
+            outline: none;
+            transition: all 0.15s;
+            background: #ffffff;
+        }
+        .form-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+
+        .btn-submit {
+            width: 100%;
+            padding: 11px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .btn-submit:hover { background: var(--primary-hover); transform: translateY(-1px); }
+
+        /* Payload Showcase Card */
+        .showcase-card {
+            background: #ffffff;
+            border: 1px solid var(--slate-200);
+            border-radius: 14px;
+            padding: 24px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+        }
+        .showcase-card h2 { font-size: 16px; font-weight: 800; color: var(--slate-900); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+        .showcase-card p.subtitle { font-size: 12px; color: var(--slate-600); margin-bottom: 16px; }
+
+        .chip-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+        .chip-item {
+            background: var(--slate-50);
+            border: 1px solid var(--slate-200);
+            border-radius: 10px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .chip-item:hover { border-color: var(--primary); background: #eff6ff; transform: translateX(3px); }
+        .chip-header { display: flex; justify-content: space-between; align-items: center; }
+        .chip-title { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+        .chip-tag { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
+        .tag-safe { background: #dcfce7; color: #15803d; }
+        .tag-sqli { background: #fee2e2; color: #b91c1c; }
+        .tag-xss { background: #f3e8ff; color: #7e22ce; }
+        .tag-cmdi { background: #ffedd5; color: #c2410c; }
+        .tag-flood { background: #fef3c7; color: #b45309; }
+        .chip-code { font-family: var(--font-mono); font-size: 11px; color: #475569; word-break: break-all; background: #ffffff; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--slate-200); }
+
+        /* Rate Limit Tester Box */
+        .rate-limit-box {
+            margin-top: 16px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: 10px;
+            padding: 12px;
+        }
+        .btn-flood {
+            width: 100%;
+            padding: 8px 12px;
+            background: #d97706;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.15s;
+        }
+        .btn-flood:hover { background: #b45309; }
+        #floodProgress { margin-top: 8px; font-size: 11px; font-family: var(--font-mono); color: #92400e; display: none; }
+
+        /* Footer */
+        .footer {
+            background: #ffffff;
+            border-top: 1px solid var(--slate-200);
+            padding: 18px 24px;
+            text-align: center;
+            font-size: 12px;
+            color: var(--slate-600);
+            margin-top: 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+    <!-- Top Security Bar -->
+    <div class="sec-top-bar">
+        <div class="sec-badges">
+            <span class="sec-badge badge-waf"><i class="fa-solid fa-shield-halved"></i> HARDENED BY CORAZA SPOA WAF</span>
+            <span class="sec-badge badge-proxy"><i class="fa-solid fa-bolt"></i> HAPROXY REVERSE PROXY GATEWAY</span>
+            <span class="sec-badge badge-mode"><i class="fa-solid fa-lock"></i> PREVENTION MODE (403 DROP)</span>
+        </div>
+        <div>
+            <span style="color: #64748b;">Mục Tiêu: Cổng Xác Thực Doanh Nghiệp (SSO Authentication Gateway)</span>
+        </div>
+    </div>
+
+    <!-- Navigation Bar -->
+    <header class="navbar">
+        <a href="/login.html" class="brand">
+            <div class="brand-icon">
+                <i class="fa-solid fa-key"></i>
+            </div>
+            <div class="brand-text">
+                <h1>Corporate Single Sign-On (SSO) Portal</h1>
+                <p>Cổng Đăng Nhập Xác Thực Doanh Nghiệp Tập Trung</p>
+            </div>
+        </a>
+
+        <div class="nav-links">
+            <a href="/shop.html" class="btn-nav">
+                <i class="fa-solid fa-shop"></i> E-Commerce Store
+            </a>
+            <a href="/portal.html" class="btn-nav">
+                <i class="fa-solid fa-building-shield"></i> Intranet Portal
+            </a>
+            <a href="/index.html" class="btn-nav">
+                <i class="fa-solid fa-hubspot"></i> Testbed Hub
+            </a>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="main-container">
+        <!-- Guidance Banner -->
+        <div class="guidance-box">
+            <div class="guidance-icon">
+                <i class="fa-solid fa-flask-vial"></i>
+            </div>
+            <div class="guidance-text">
+                <h3>Kịch Bản Diễn Tập: Bảo Vệ Cổng Đăng Nhập Khỏi OWASP Top 10</h3>
+                <p>
+                    Tại trang này, bạn có thể thử nghiệm đăng nhập hợp lệ hoặc sử dụng các nút <strong>1-Click Quick Probes</strong> để tiêm các kỹ thuật khai thác SQLi Auth Bypass, XSS và Brute-Force Rate Limiting để minh họa cơ chế chặn L7 của DLU WAF.
+                </p>
+            </div>
+        </div>
+
+        <!-- Auth Grid -->
+        <div class="auth-grid">
+            <!-- Left: Login Form -->
+            <div class="login-card">
+                <h2>Đăng Nhập Hệ Thống</h2>
+                <p class="subtitle">Nhập thông tin tài khoản nhân sự được cấp phát</p>
+
+                <form id="loginForm" action="/login.html" method="POST">
+                    <div class="form-group">
+                        <label class="form-label" for="usernameInput">Tên Đăng Nhập (Username)</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-user input-icon"></i>
+                            <input type="text" id="usernameInput" name="username" class="form-input" placeholder="Ví dụ: admin hoặc payload SQLi..." required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="passwordInput">Mật Khẩu (Password)</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-lock input-icon"></i>
+                            <input type="password" id="passwordInput" name="password" class="form-input" placeholder="Nhập mật khẩu..." required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-submit">
+                        <i class="fa-solid fa-right-to-bracket"></i> Đăng Nhập Ngay
+                    </button>
+                </form>
+
+                <div id="loginFeedback" style="margin-top: 16px; display: none; padding: 10px 14px; border-radius: 8px; font-size: 12.5px;"></div>
+            </div>
+
+            <!-- Right: 1-Click Quick Probes -->
+            <div class="showcase-card">
+                <h2><i class="fa-solid fa-bolt" style="color: #e11d48;"></i> 1-Click Quick Attack Probes</h2>
+                <p class="subtitle">Bấm vào bất kỳ kịch bản nào dưới đây để tự động điền payload và thử nghiệm:</p>
+
+                <div class="chip-list">
+                    <!-- Chip 1: Safe Login -->
+                    <div class="chip-item" onclick="applyPayload('admin', 'P@ssw0rd2026!')">
+                        <div class="chip-header">
+                            <span class="chip-title"><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> 1. Đăng Nhập Hợp Lệ</span>
+                            <span class="chip-tag tag-safe">200 OK</span>
+                        </div>
+                        <div class="chip-code">user: admin | pass: P@ssw0rd2026!</div>
+                    </div>
+
+                    <!-- Chip 2: SQLi Auth Bypass -->
+                    <div class="chip-item" onclick="applyAndSubmit('admin\' OR \'1\'=\'1\' --', 'bypass123')">
+                        <div class="chip-header">
+                            <span class="chip-title"><i class="fa-solid fa-shield-virus" style="color: #ef4444;"></i> 2. SQLi Auth Bypass</span>
+                            <span class="chip-tag tag-sqli">Chặn 403</span>
+                        </div>
+                        <div class="chip-code">admin' OR '1'='1' --</div>
+                    </div>
+
+                    <!-- Chip 3: SQLi Union -->
+                    <div class="chip-item" onclick="applyAndSubmit('1\' UNION SELECT null,username,password FROM users--', 'x')">
+                        <div class="chip-header">
+                            <span class="chip-title"><i class="fa-solid fa-database" style="color: #ef4444;"></i> 3. SQLi Union Extract</span>
+                            <span class="chip-tag tag-sqli">Chặn 403</span>
+                        </div>
+                        <div class="chip-code">' UNION SELECT null,username,password FROM users--</div>
+                    </div>
+
+                    <!-- Chip 4: XSS Vector -->
+                    <div class="chip-item" onclick="applyAndSubmit('<script>alert(\'XSS-DLU-WAF\')</script>', 'xss')">
+                        <div class="chip-header">
+                            <span class="chip-title"><i class="fa-solid fa-code" style="color: #a855f7;"></i> 4. Cross-Site Scripting</span>
+                            <span class="chip-tag tag-xss">Chặn 403</span>
+                        </div>
+                        <div class="chip-code">&lt;script&gt;alert('XSS-DLU-WAF')&lt;/script&gt;</div>
+                    </div>
+
+                    <!-- Chip 5: Command Injection -->
+                    <div class="chip-item" onclick="applyAndSubmit('admin; cat /etc/passwd', 'cmd')">
+                        <div class="chip-header">
+                            <span class="chip-title"><i class="fa-solid fa-terminal" style="color: #f97316;"></i> 5. OS Command Injection</span>
+                            <span class="chip-tag tag-cmdi">Chặn 403</span>
+                        </div>
+                        <div class="chip-code">admin; cat /etc/passwd</div>
+                    </div>
+                </div>
+
+                <!-- Rate Limit Test Box -->
+                <div class="rate-limit-box">
+                    <button type="button" class="btn-flood" onclick="triggerRateLimitFlood()">
+                        <i class="fa-solid fa-gauge-high"></i> Thử Nghiệm Spam 15 Requests (Kích Hoạt 429)
+                    </button>
+                    <div id="floodProgress">Đang gửi request spam...</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div>
+            Bảo vệ bởi <strong>DLU aaWAF Gateway</strong> · Viện Nghiên Cứu &amp; Đào Tạo An Ninh Mạng
+        </div>
+        <div>
+            Trường Đại Học Đà Lạt · Khóa Luận Tốt Nghiệp 2026
+        </div>
+    </footer>
+
+    <script>
+        function applyPayload(u, p) {
+            document.getElementById('usernameInput').value = u;
+            document.getElementById('passwordInput').value = p;
+            const fb = document.getElementById('loginFeedback');
+            fb.style.display = 'block';
+            fb.style.background = '#ecfdf5';
+            fb.style.color = '#065f46';
+            fb.style.border = '1px solid #a7f3d0';
+            fb.innerHTML = '<i class="fa-solid fa-circle-check"></i> Đã điền tài khoản hợp lệ. Bấm Đăng Nhập để kiểm tra.';
+        }
+
+        function applyAndSubmit(u, p) {
+            document.getElementById('usernameInput').value = u;
+            document.getElementById('passwordInput').value = p;
+            document.getElementById('loginForm').submit();
+        }
+
+        async function triggerRateLimitFlood() {
+            const prog = document.getElementById('floodProgress');
+            prog.style.display = 'block';
+            prog.textContent = 'Đang gửi loạt 15 requests tốc độ cao tới HAProxy...';
+
+            let blocked = false;
+            for (let i = 1; i <= 15; i++) {
+                try {
+                    const res = await fetch('/login.html?t=' + Date.now() + '&seq=' + i, { cache: 'no-store' });
+                    prog.textContent = `Request ${i}/15: HTTP ${res.status}`;
+                    if (res.status === 429) {
+                        blocked = true;
+                        prog.innerHTML = `<span style="color: #b45309; font-weight: bold;"><i class="fa-solid fa-shield-halved"></i> ĐÃ CHẶN 429! HAProxy Rate Limit kích hoạt tại request ${i}.</span>`;
+                        setTimeout(() => {
+                            window.location.href = '/login.html?t=' + Date.now();
+                        }, 800);
+                        break;
+                    }
+                } catch (e) {
+                    // Handled
+                }
+            }
+
+            if (!blocked) {
+                prog.textContent = 'Hoàn tất 15 requests (Chưa vượt ngưỡng rate limit hiện tại).';
+            }
+        }
+    </script>
+</body>
+</html>

@@ -53,7 +53,7 @@ func VietnamNowRFC3339() string {
 }
 
 // ParseDurationToExpiration parses user friendly duration string to a future Time
-// Supported: "15m", "30m", "1h", "6h", "12h", "24h", "1d", "7d", "permanent"
+// Supported: "20s", "1m", "5m", "15m", "30m", "1h", "6h", "12h", "24h", "1d", "7d", "permanent"
 func ParseDurationToExpiration(dur string) *time.Time {
 	dur = strings.ToLower(strings.TrimSpace(dur))
 	if dur == "" || dur == "perm" || dur == "permanent" || dur == "forever" || dur == "0" {
@@ -80,6 +80,46 @@ func ParseDurationToExpiration(dur string) *time.Time {
 	exp := VietnamNow().Add(d)
 	return &exp
 }
+
+// ExtendDurationToExpiration adds additional duration on top of existing remaining ban time
+func ExtendDurationToExpiration(existingExpiresAt *string, dur string) *time.Time {
+	dur = strings.ToLower(strings.TrimSpace(dur))
+	if dur == "" || dur == "perm" || dur == "permanent" || dur == "forever" || dur == "0" {
+		return nil // NULL in DB means Permanent
+	}
+
+	var d time.Duration
+	var err error
+
+	if strings.HasSuffix(dur, "d") {
+		daysStr := strings.TrimSuffix(dur, "d")
+		var days int
+		if _, scanErr := fmt.Sscanf(daysStr, "%d", &days); scanErr == nil {
+			d = time.Duration(days) * 24 * time.Hour
+		}
+	} else {
+		d, err = time.ParseDuration(dur)
+	}
+
+	if err != nil && d == 0 {
+		return nil
+	}
+
+	now := VietnamNow()
+	baseTime := now
+
+	if existingExpiresAt != nil && *existingExpiresAt != "" {
+		if t, parseErr := time.Parse(time.RFC3339, *existingExpiresAt); parseErr == nil {
+			if t.After(now) {
+				baseTime = t
+			}
+		}
+	}
+
+	exp := baseTime.Add(d)
+	return &exp
+}
+
 
 // SyncIPRulesToFile writes active blacklist & whitelist to HAProxy and Coraza configuration files
 func SyncIPRulesToFile() error {

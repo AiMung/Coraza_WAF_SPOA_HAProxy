@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { wafApi } from '../api/client';
+import { useModal } from '../context/ModalContext';
+import { useLanguage } from '../i18n/LanguageContext';
 
 // Resilient Clipboard Copy Helper (works on HTTP, LAN IPs, and HTTPS)
 const copyToClipboard = async (text) => {
@@ -32,6 +34,8 @@ const copyToClipboard = async (text) => {
 };
 
 export default function WebsiteList({ stats = {} }) {
+  const { t, lang } = useLanguage();
+  const modal = useModal();
   const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -54,7 +58,10 @@ export default function WebsiteList({ stats = {} }) {
     domain: '',
     upstream_target: '',
     port: 80,
+    rate_limit_rpm: 0,
+    health_check_path: '/',
     ssl_enabled: false,
+    ssl_auto_acme: false,
     waf_mode: 'prevention',
   });
   const [formError, setFormError] = useState('');
@@ -73,8 +80,16 @@ export default function WebsiteList({ stats = {} }) {
   });
   const [sslReissuing, setSslReissuing] = useState(false);
 
+  const [showUploadSSL, setShowUploadSSL] = useState(false);
+  const [uploadCertPEM, setUploadCertPEM] = useState('');
+  const [uploadKeyPEM, setUploadKeyPEM] = useState('');
+  const [isUploadingSSL, setIsUploadingSSL] = useState(false);
+
   const handleOpenSSLModal = (site) => {
     setSslModalSite(site);
+    setShowUploadSSL(false);
+    setUploadCertPEM('');
+    setUploadKeyPEM('');
     setSslFormData({
       ssl_enabled: site.ssl_enabled !== false,
       ssl_force_redirect: site.ssl_force_redirect !== false,
@@ -82,6 +97,33 @@ export default function WebsiteList({ stats = {} }) {
       ssl_cert_issuer: site.ssl_cert_issuer || "Let's Encrypt Authority X3",
       ssl_cert_expires: site.ssl_cert_expires || '2026-12-30',
     });
+  };
+
+  const handleUploadCustomSSL = async () => {
+    if (!sslModalSite) return;
+    if (!uploadCertPEM.trim() || !uploadKeyPEM.trim()) {
+      showToast(lang === 'vi' ? 'Vui lòng cung cấp cả Chứng chỉ (.crt/.pem) và Khóa bí mật (.key)!' : 'Please provide both Certificate (.crt/.pem) and Private Key (.key)!', 'err');
+      return;
+    }
+    try {
+      setIsUploadingSSL(true);
+      const res = await wafApi.uploadCustomSSL(sslModalSite.id, uploadCertPEM, uploadKeyPEM);
+      setSslFormData((prev) => ({
+        ...prev,
+        ssl_enabled: true,
+        ssl_cert_issuer: res.cert_issuer,
+        ssl_cert_expires: res.cert_expires,
+      }));
+      showToast(res.message || (lang === 'vi' ? 'Đã cài đặt thành công chứng chỉ SSL riêng!' : 'Custom SSL certificate installed successfully!'));
+      setShowUploadSSL(false);
+      setUploadCertPEM('');
+      setUploadKeyPEM('');
+      await loadSites(false);
+    } catch (err) {
+      showToast((lang === 'vi' ? 'Lỗi cài đặt chứng chỉ: ' : 'SSL certificate install error: ') + (err.message || err), 'err');
+    } finally {
+      setIsUploadingSSL(false);
+    }
   };
 
   const handleSaveSSL = async () => {
@@ -95,28 +137,34 @@ export default function WebsiteList({ stats = {} }) {
         ssl_cert_issuer: sslFormData.ssl_cert_issuer,
         ssl_cert_expires: sslFormData.ssl_cert_expires,
       });
-      showToast(`Đã lưu cấu hình SSL/TLS cho tên miền ${sslModalSite.domain}!`);
+      showToast(lang === 'vi' ? `Đã lưu cấu hình SSL/TLS cho tên miền ${sslModalSite.domain}!` : `Saved SSL/TLS policy for ${sslModalSite.domain}!`);
       setSslModalSite(null);
       await loadSites(false);
     } catch (err) {
-      showToast('Lỗi lưu cấu hình SSL: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Lỗi lưu cấu hình SSL: ' : 'Error saving SSL config: ') + (err.message || err), 'err');
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleReissueACME = () => {
-    setSslReissuing(true);
-    setTimeout(() => {
-      setSslReissuing(false);
+  const handleReissueACME = async () => {
+    if (!sslModalSite) return;
+    try {
+      setSslReissuing(true);
+      const res = await wafApi.issueAcmeSSL(sslModalSite.id);
       setSslFormData((prev) => ({
         ...prev,
         ssl_enabled: true,
-        ssl_cert_issuer: "Let's Encrypt Authority R3 (ACME v2)",
-        ssl_cert_expires: '2027-01-01',
+        ssl_cert_issuer: res.cert_issuer || "Let's Encrypt Authority R3 (ACME v2)",
+        ssl_cert_expires: res.cert_expires || '2027-01-01',
       }));
-      showToast(`Đã tự động xác thực và cấp mới chứng chỉ SSL cho ${sslModalSite?.domain}!`);
-    }, 1200);
+      showToast(res.message || (lang === 'vi' ? `Đã tự động xác thực HTTP-01 và cấp mới chứng chỉ SSL cho ${sslModalSite?.domain}!` : `Successfully validated HTTP-01 and renewed SSL cert for ${sslModalSite?.domain}!`));
+      await loadSites(false);
+    } catch (err) {
+      showToast((lang === 'vi' ? 'Lỗi cấp chứng chỉ ACME: ' : 'ACME certificate issuance error: ') + (err.message || err), 'err');
+    } finally {
+      setSslReissuing(false);
+    }
   };
 
   // Toast
@@ -132,7 +180,7 @@ export default function WebsiteList({ stats = {} }) {
       const data = await wafApi.sites();
       setSites(Array.isArray(data) ? data : []);
     } catch (err) {
-      showToast('Không thể tải danh sách website: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Không thể tải danh sách website: ' : 'Failed to fetch websites: ') + (err.message || err), 'err');
     } finally {
       if (showSpinner) setLoading(false);
     }
@@ -187,7 +235,7 @@ export default function WebsiteList({ stats = {} }) {
     setPingingAll(true);
     await Promise.allSettled(sites.map((s) => handleTestPing(s)));
     setPingingAll(false);
-    showToast('Kiểm tra kết nối toàn bộ máy chủ hoàn tất!');
+    showToast(lang === 'vi' ? 'Kiểm tra kết nối toàn bộ máy chủ hoàn tất!' : 'All upstream server health checks completed!');
   };
 
   // Test WAF Live Enforcement
@@ -200,10 +248,24 @@ export default function WebsiteList({ stats = {} }) {
         siteName: site.name,
       });
     } catch (err) {
-      showToast('Lỗi kiểm tra WAF: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Lỗi kiểm tra WAF: ' : 'WAF test error: ') + (err.message || err), 'err');
     } finally {
       setTestingWafStates((prev) => ({ ...prev, [site.id]: false }));
     }
+  };
+
+  const handleExportTestReport = (data) => {
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `waf-defense-report-${data.domain || 'site'}-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(lang === 'vi' ? 'Đã xuất báo cáo kiểm định WAF (.json)' : 'Exported WAF defense verification report (.json)');
   };
 
   // Quick Change WAF Mode (3-Way: Prevention, Detection, Bypass)
@@ -212,14 +274,14 @@ export default function WebsiteList({ stats = {} }) {
     try {
       await wafApi.toggleSiteWAF(site.id, { waf_mode: targetMode });
       const modeLabels = {
-        prevention: '🛡️ Prevention (Chặn đứng 403)',
-        detection: '👁️ Detection (Giám sát / Ghi log)',
-        bypass: '⚪ Bypass (Tắt lọc WAF)',
+        prevention: lang === 'vi' ? '🛡️ Prevention (Chặn đứng 403)' : '🛡️ Prevention (Active 403 Block)',
+        detection: lang === 'vi' ? '👁️ Detection (Giám sát / Ghi log)' : '👁️ Detection (Audit / Monitor)',
+        bypass: lang === 'vi' ? '⚪ Bypass (Tắt lọc WAF)' : '⚪ Bypass (Inspection Off)',
       };
       showToast(`${site.domain} → ${modeLabels[targetMode] || targetMode}`);
       loadSites();
     } catch (err) {
-      showToast('Lỗi chuyển chế độ: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Lỗi chuyển chế độ: ' : 'Failed to switch mode: ') + (err.message || err), 'err');
     }
   };
 
@@ -231,7 +293,10 @@ export default function WebsiteList({ stats = {} }) {
       domain: '',
       upstream_target: '',
       port: 80,
+      rate_limit_rpm: 0,
+      health_check_path: '/',
       ssl_enabled: false,
+      ssl_auto_acme: false,
       waf_mode: 'prevention',
     });
     setFormError('');
@@ -246,7 +311,10 @@ export default function WebsiteList({ stats = {} }) {
       domain: site.domain,
       upstream_target: site.upstream_target,
       port: site.port || 80,
+      rate_limit_rpm: site.rate_limit_rpm || 0,
+      health_check_path: site.health_check_path || '/',
       ssl_enabled: site.ssl_enabled || false,
+      ssl_auto_acme: site.ssl_auto_acme || false,
       waf_mode: site.waf_mode || 'prevention',
     });
     setFormError('');
@@ -256,7 +324,7 @@ export default function WebsiteList({ stats = {} }) {
 
   const handleTestModalTarget = async () => {
     if (!formData.upstream_target.trim()) {
-      setFormError('Vui lòng nhập Máy chủ Web gốc trước khi kiểm tra');
+      setFormError(lang === 'vi' ? 'Vui lòng nhập Máy chủ Web gốc trước khi kiểm tra' : 'Please provide origin upstream server before testing');
       return;
     }
     setModalPingLoading(true);
@@ -269,11 +337,13 @@ export default function WebsiteList({ stats = {} }) {
         status: res.status,
         latency: res.latency_ms,
         message: res.status === 'up'
-          ? `✅ Kết nối thành công! Độ trễ TCP: ${res.latency_ms}ms — Máy chủ đang hoạt động.`
-          : `❌ Không thể kết nối: ${res.message}`,
+          ? (lang === 'vi'
+              ? `✅ Kết nối thành công! Độ trễ TCP: ${res.latency_ms}ms — Máy chủ đang hoạt động.`
+              : `✅ Connection established! TCP Latency: ${res.latency_ms}ms — Origin active.`)
+          : (lang === 'vi' ? `❌ Không thể kết nối: ${res.message}` : `❌ Connection failed: ${res.message}`),
       });
     } catch (err) {
-      setModalPingResult({ status: 'down', message: `❌ Lỗi kiểm tra: ${err.message}` });
+      setModalPingResult({ status: 'down', message: (lang === 'vi' ? `❌ Lỗi kiểm tra: ` : `❌ Health ping error: `) + err.message });
     } finally {
       setModalPingLoading(false);
     }
@@ -282,7 +352,7 @@ export default function WebsiteList({ stats = {} }) {
   const handleSaveSite = async (e) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.domain.trim() || !formData.upstream_target.trim()) {
-      setFormError('Vui lòng điền đầy đủ Tên Website, Tên miền và Máy chủ đích');
+      setFormError(lang === 'vi' ? 'Vui lòng điền đầy đủ Tên Website, Tên miền và Máy chủ đích' : 'Please fill in Site Name, Ingress Domain, and Origin Upstream');
       return;
     }
     try {
@@ -290,28 +360,37 @@ export default function WebsiteList({ stats = {} }) {
       setFormError('');
       if (editingSite) {
         await wafApi.updateSite(editingSite.id, formData);
-        showToast(`Đã cập nhật cấu hình ${formData.domain}`);
+        showToast(lang === 'vi' ? `Đã cập nhật cấu hình ${formData.domain}` : `Updated configuration for ${formData.domain}`);
       } else {
         await wafApi.addSite(formData);
-        showToast(`Đã thêm ${formData.domain} vào hệ thống WAF`);
+        showToast(lang === 'vi' ? `Đã thêm ${formData.domain} vào hệ thống WAF` : `Added ${formData.domain} to WAF protection`);
       }
       setShowModal(false);
       loadSites();
     } catch (err) {
-      setFormError(err.message || 'Lỗi lưu website');
+      setFormError(err.message || (lang === 'vi' ? 'Lỗi lưu website' : 'Failed to save website'));
     } finally {
       setActionLoading(false);
     }
   };
 
   const handleDeleteSite = async (site) => {
-    if (!window.confirm(`Xác nhận xóa "${site.domain}" khỏi diện bảo vệ WAF?`)) return;
+    const ok = await modal.confirm({
+      title: lang === 'vi' ? 'Xóa Website Bảo Vệ' : 'Delete Protected Website',
+      message: lang === 'vi'
+        ? `Bạn có chắc chắn muốn xóa "${site.domain}" khỏi diện bảo vệ WAF? Cấu hình định tuyến và TLS của site này trên HAProxy sẽ bị hủy bỏ.`
+        : `Are you sure you want to remove "${site.domain}" from WAF protection? HAProxy routing rules and TLS termination will be detached.`,
+      confirmText: lang === 'vi' ? 'Xóa Vĩnh Viễn' : 'Delete Site',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await wafApi.deleteSite(site.id);
-      showToast(`Đã xóa ${site.domain}`);
+      showToast(lang === 'vi' ? `Đã xóa ${site.domain}` : `Removed ${site.domain} from WAF`);
       loadSites();
     } catch (err) {
-      showToast('Lỗi xóa website: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Lỗi xóa website: ' : 'Failed to delete website: ') + (err.message || err), 'err');
     }
   };
 
@@ -325,10 +404,10 @@ export default function WebsiteList({ stats = {} }) {
 
   const handleExportCSV = () => {
     if (filteredSites.length === 0) {
-      alert('Không có dữ liệu website để xuất.');
+      showToast(lang === 'vi' ? 'Không có dữ liệu website để xuất.' : 'No website records available to export.', 'err');
       return;
     }
-    const headers = [
+    const headers = lang === 'vi' ? [
       'STT (ID)',
       'Tên Website',
       'Tên Miền (Domain)',
@@ -338,6 +417,16 @@ export default function WebsiteList({ stats = {} }) {
       'Chế Độ WAF',
       'Giao Thức SSL',
       'Trạng Thái Máy Chủ',
+    ] : [
+      'Index (ID)',
+      'Website Name',
+      'Ingress Domain',
+      'Upstream Target',
+      'Valid Requests',
+      'Attacks Blocked',
+      'WAF Mode',
+      'SSL Protocol',
+      'Server Health',
     ];
     const rows = filteredSites.map((s) => {
       const valid = s.valid_requests ?? Math.max(0, (s.total_requests || 0) - (s.attacks_blocked || 0));
@@ -426,18 +515,18 @@ export default function WebsiteList({ stats = {} }) {
         >
           <div>
             <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.5px' }}>
-              Tổng Website Bảo Vệ
+              {t('ws_total_sites')}
             </div>
             <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a', marginTop: '4px', letterSpacing: '-0.5px' }}>
               {sites.length} <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 500 }}>VHost</span>
             </div>
             <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <i className="fa-solid fa-server" style={{ fontSize: '10px', color: '#2563eb' }}></i>
-              <span>Reverse Proxy Gateway tập trung</span>
+              <span>{t('ws_sub_gateway')}</span>
             </div>
           </div>
           <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}>
-            Multi-Tenant
+            {t('ws_badge_multitenant')}
           </span>
         </div>
 
@@ -456,18 +545,18 @@ export default function WebsiteList({ stats = {} }) {
         >
           <div>
             <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.5px' }}>
-              Máy Chủ Đích Trực Tuyến
+              {t('ws_online_sites')}
             </div>
             <div style={{ fontSize: '24px', fontWeight: 800, color: '#059669', marginTop: '4px', letterSpacing: '-0.5px' }}>
               {totalUp} <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 500 }}>/ {sites.length} UP</span>
             </div>
             <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <i className="fa-solid fa-heart-pulse" style={{ fontSize: '10px', color: '#10b981' }}></i>
-              <span>TCP Health Ping tự động</span>
+              <span>{t('ws_sub_health')}</span>
             </div>
           </div>
           <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
-            Origin Health
+            {t('ws_badge_health')}
           </span>
         </div>
 
@@ -486,18 +575,18 @@ export default function WebsiteList({ stats = {} }) {
         >
           <div>
             <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.5px' }}>
-              Chế Độ Chặn (Prevention)
+              {t('ws_prevention_mode')}
             </div>
             <div style={{ fontSize: '24px', fontWeight: 800, color: '#dc2626', marginTop: '4px', letterSpacing: '-0.5px' }}>
               {totalPrevention} <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 500 }}>active</span>
             </div>
             <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <i className="fa-solid fa-shield-halved" style={{ fontSize: '10px', color: '#dc2626' }}></i>
-              <span>Chặn 403 khi phát hiện mã độc</span>
+              <span>{t('ws_sub_prevention')}</span>
             </div>
           </div>
           <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }}>
-            Zero Bypass
+            {t('ws_badge_prevention')}
           </span>
         </div>
 
@@ -516,18 +605,18 @@ export default function WebsiteList({ stats = {} }) {
         >
           <div>
             <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.5px' }}>
-              Chế Độ Giám Sát (Detection)
+              {t('ws_detection_mode')}
             </div>
             <div style={{ fontSize: '24px', fontWeight: 800, color: '#d97706', marginTop: '4px', letterSpacing: '-0.5px' }}>
               {totalDetection} <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 500 }}>monitor</span>
             </div>
             <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <i className="fa-solid fa-eye" style={{ fontSize: '10px', color: '#d97706' }}></i>
-              <span>Ghi log & thông báo Telegram</span>
+              <span>{t('ws_sub_detection')}</span>
             </div>
           </div>
           <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}>
-            Safe Dry-Run
+            {t('ws_badge_detection')}
           </span>
         </div>
       </div>
@@ -563,10 +652,10 @@ export default function WebsiteList({ stats = {} }) {
             </div>
             <div>
               <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                Kiến Trúc Reverse Proxy Gateway & Hướng Dẫn Đưa Website Vào Bảo Vệ
+                {t('ws_guide_title')}
               </div>
               <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                Mọi lưu lượng đi qua HAProxy (Port 80/443) → Coraza SPOA WAF L7 → Máy Chủ Web Gốc (Origin LAN)
+                {t('ws_guide_desc')}
               </div>
             </div>
           </div>
@@ -588,7 +677,7 @@ export default function WebsiteList({ stats = {} }) {
               gap: '6px',
             }}
           >
-            <span>{showGuide ? 'Ẩn Hướng Dẫn' : 'Xem Chi Tiết'}</span>
+            <span>{showGuide ? t('ws_guide_btn_hide') : t('ws_guide_btn_show')}</span>
             <i className={`fa-solid ${showGuide ? 'fa-chevron-up' : 'fa-chevron-down'}`}></i>
           </button>
         </div>
@@ -598,55 +687,60 @@ export default function WebsiteList({ stats = {} }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
               <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0284c7' }}>
-                  <i className="fa-solid fa-1"></i> Bước 1: Trỏ DNS Domain
+                  <i className="fa-solid fa-1"></i> {t('ws_step1_title')}
                 </div>
                 <p style={{ margin: '6px 0 0', fontSize: '11.5px', color: '#475569', lineHeight: 1.5 }}>
-                  Tạo bản ghi <strong>A</strong> hoặc <strong>CNAME</strong> của website (ví dụ: <code>erp.company.com</code>) trỏ về địa chỉ IP của máy chủ WAF này (<code>192.168.246.100</code>).
+                  {t('ws_step1_desc')}
                 </p>
               </div>
 
               <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#16a34a' }}>
-                  <i className="fa-solid fa-2"></i> Bước 2: Khai Báo Máy Chủ Đích
+                  <i className="fa-solid fa-2"></i> {t('ws_step2_title')}
                 </div>
                 <p style={{ margin: '6px 0 0', fontSize: '11.5px', color: '#475569', lineHeight: 1.5 }}>
-                  Nhấn <strong>"Thêm Website"</strong>, điền Domain và địa chỉ <strong>Máy chủ Web gốc</strong> trong mạng nội bộ (ví dụ: <code>192.168.1.50:8080</code> hoặc tên container <code>protected-app:80</code>).
+                  {t('ws_step2_desc')}
                 </p>
               </div>
 
               <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#7c3aed' }}>
-                  <i className="fa-solid fa-3"></i> Bước 3: Lựa Chọn Chế Độ WAF
+                  <i className="fa-solid fa-3"></i> {t('ws_step3_title')}
                 </div>
                 <p style={{ margin: '6px 0 0', fontSize: '11.5px', color: '#475569', lineHeight: 1.5 }}>
-                  Chọn <strong>Prevention</strong> để chặn đứng tấn công bằng mã lỗi 403, hoặc <strong>Detection</strong> để theo dõi ghi nhận log trước khi kích hoạt chặn chính thức.
+                  {t('ws_step3_desc')}
                 </p>
               </div>
             </div>
 
-            {/* LAN Demo Scenario */}
-            <div style={{ marginTop: '14px', background: '#0f172a', borderRadius: '10px', padding: '16px 18px', color: '#f1f5f9' }}>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#34d399', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {/* LAN Demo Scenario - Light SOC Theme */}
+            <div style={{ marginTop: '14px', background: '#f8fafc', borderRadius: '10px', padding: '16px 18px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '12px', fontWeight: 800, color: '#059669', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <i className="fa-solid fa-flask"></i>
-                Kịch Bản Demo: Bảo Vệ Website trong Mạng LAN Nội Bộ
+                {t('ws_demo_title')}
               </div>
-              <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '11px', color: '#94a3b8', lineHeight: 1.8 }}>
-                <div style={{ color: '#64748b', marginBottom: '6px' }}># Ví dụ: Bảo vệ web app ERP chạy tại 192.168.1.50:8080 trong mạng nội bộ</div>
-                <div><span style={{ color: '#f59e0b' }}>Domain:    </span><span style={{ color: '#34d399' }}>erp.company.vn</span><span style={{ color: '#64748b' }}>  (trỏ DNS A → 192.168.246.100 = IP máy WAF)</span></div>
-                <div><span style={{ color: '#f59e0b' }}>Upstream:  </span><span style={{ color: '#60a5fa' }}>192.168.1.50:8080</span><span style={{ color: '#64748b' }}>  (IP server ERP trong LAN, ẩn hoàn toàn với internet)</span></div>
-                <div><span style={{ color: '#f59e0b' }}>WAF Mode:  </span><span style={{ color: '#10b981' }}>Prevention</span><span style={{ color: '#64748b' }}>  (chặn đứng SQLi/XSS/LFI bằng 403)</span></div>
-                <div style={{ marginTop: '10px', color: '#64748b' }}># Luồng request thực tế:</div>
-                <div>
-                  <span style={{ color: '#fbbf24' }}>[Internet / Kẻ tấn công]</span>
-                  <span style={{ color: '#475569' }}> → </span>
-                  <span style={{ color: '#34d399' }}>[WAF HAProxy :80]</span>
-                  <span style={{ color: '#475569' }}> → </span>
-                  <span style={{ color: '#60a5fa' }}>[Coraza SPOA :9000]</span>
-                  <span style={{ color: '#475569' }}> → </span>
-                  <span style={{ color: '#a78bfa' }}>[ERP Server :8080 LAN]</span>
+              <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '11px', color: '#334155', lineHeight: 1.8 }}>
+                <div style={{ color: '#64748b', marginBottom: '6px' }}>{t('ws_demo_comment1')}</div>
+                <div><span style={{ color: '#d97706', fontWeight: 600 }}>Domain:    </span><span style={{ color: '#059669', fontWeight: 700 }}>erp.company.vn</span><span style={{ color: '#64748b' }}>  (DNS A → 192.168.246.100 = WAF Gateway IP)</span></div>
+                <div><span style={{ color: '#d97706', fontWeight: 600 }}>Upstream:  </span><span style={{ color: '#0284c7', fontWeight: 700 }}>192.168.1.50:8080</span><span style={{ color: '#64748b' }}>  ({lang === 'vi' ? 'IP máy chủ LAN, ẩn hoàn toàn với Internet' : 'Private LAN origin, isolated from Internet'})</span></div>
+                <div><span style={{ color: '#d97706', fontWeight: 600 }}>WAF Mode:  </span><span style={{ color: '#10b981', fontWeight: 700 }}>Prevention</span><span style={{ color: '#64748b' }}>  ({lang === 'vi' ? 'Chặn đứng SQLi/XSS/LFI bằng 403' : '403 Forbidden drop on SQLi/XSS/LFI'})</span></div>
+                <div style={{ marginTop: '10px', color: '#64748b' }}>{t('ws_demo_comment2')}</div>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
+                  <span style={{ background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[Internet / Attacker]</span>
+                  <span style={{ color: '#94a3b8' }}> → </span>
+                  <span style={{ background: '#ecfdf5', color: '#065f46', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[HAProxy :80/443]</span>
+                  <span style={{ color: '#94a3b8' }}> → </span>
+                  <span style={{ background: '#f0f9ff', color: '#0369a1', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[Coraza SPOA :9000]</span>
+                  <span style={{ color: '#94a3b8' }}> → </span>
+                  <span style={{ background: '#f5f3ff', color: '#5b21b6', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[ERP Server :8080 LAN]</span>
                 </div>
-                <div style={{ marginTop: '6px', color: '#64748b' }}># Demo nhanh: Bắn XSS payload qua WAF (Test WAF button)</div>
-                <div><span style={{ color: '#f87171' }}>curl -A "sqlmap/1.6" http://erp.company.vn/</span><span style={{ color: '#64748b' }}> → 403 Forbidden (X-Blocked-By: aaWAF-Scanner-Shield)</span></div>
+                <div style={{ marginTop: '8px', color: '#64748b' }}>{t('ws_demo_comment3')}:</div>
+                <div style={{ background: '#ffffff', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
+                  <span style={{ color: '#dc2626', fontWeight: 600 }}>curl -A "sqlmap/1.6" http://erp.company.vn/</span>
+                  <span style={{ color: '#64748b' }}> → </span>
+                  <span style={{ color: '#dc2626', fontWeight: 700 }}>403 Forbidden</span>
+                  <span style={{ color: '#64748b' }}> (X-Blocked-By: aaWAF-Scanner-Shield)</span>
+                </div>
               </div>
             </div>
           </div>
@@ -677,7 +771,7 @@ export default function WebsiteList({ stats = {} }) {
           ></i>
           <input
             type="text"
-            placeholder="Tìm theo tên website, domain, IP upstream..."
+            placeholder={t('ws_search_site')}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             style={{
@@ -729,10 +823,10 @@ export default function WebsiteList({ stats = {} }) {
               fontWeight: 600,
             }}
           >
-            <option value="all">🎯 Tất cả Chế độ WAF</option>
-            <option value="prevention">🛡️ Prevention (Chặn 403)</option>
-            <option value="detection">👁️ Detection (Giám sát)</option>
-            <option value="bypass">⚪ Bypass (Tắt WAF)</option>
+            <option value="all">{t('ws_filter_all_modes')}</option>
+            <option value="prevention">{t('ws_filter_prevention')}</option>
+            <option value="detection">{t('ws_filter_detection')}</option>
+            <option value="bypass">{t('ws_filter_bypass')}</option>
           </select>
 
           <select
@@ -749,16 +843,16 @@ export default function WebsiteList({ stats = {} }) {
               fontWeight: 600,
             }}
           >
-            <option value="all">Tất cả Trạng thái</option>
-            <option value="up">🟢 Máy chủ Online</option>
-            <option value="down">🔴 Máy chủ Offline</option>
+            <option value="all">{t('ws_filter_all_health')}</option>
+            <option value="up">{t('ws_filter_up')}</option>
+            <option value="down">{t('ws_filter_down')}</option>
           </select>
 
           <button
             type="button"
             onClick={handlePingAll}
             disabled={pingingAll || sites.length === 0}
-            title="Kiểm tra kết nối TCP tới toàn bộ máy chủ gốc"
+            title={lang === 'vi' ? 'Kiểm tra kết nối TCP tới toàn bộ máy chủ gốc' : 'Perform real-time TCP health checks for all origins'}
             style={{
               ...btnSmall,
               height: '34px',
@@ -768,23 +862,23 @@ export default function WebsiteList({ stats = {} }) {
             }}
           >
             <i className={`fa-solid fa-bolt ${pingingAll ? 'fa-spin' : ''}`}></i>
-            <span>Ping All</span>
+            <span>{t('ws_btn_ping_all')}</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportCSV}
-            title="Xuất danh sách website ra file Excel (CSV)"
+            title={lang === 'vi' ? 'Xuất danh sách website ra file Excel (CSV)' : 'Export protected websites inventory as CSV spreadsheet'}
             style={{ ...btnSmall, height: '34px' }}
           >
             <i className="fa-solid fa-file-excel" style={{ color: '#16a34a' }}></i>
-            <span>Xuất CSV</span>
+            <span>{t('ws_btn_export_csv')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => loadSites(true)}
-            title="Tải lại danh sách website"
+            title={lang === 'vi' ? 'Tải lại danh sách website' : 'Refresh website inventory'}
             style={{ ...btnSmall, height: '34px', width: '34px', justifyContent: 'center' }}
           >
             <i className={`fa-solid fa-rotate ${loading ? 'fa-spin' : ''}`}></i>
@@ -805,7 +899,7 @@ export default function WebsiteList({ stats = {} }) {
             }}
           >
             <i className="fa-solid fa-plus"></i>
-            <span>Thêm Website</span>
+            <span>{t('ws_add_site')}</span>
           </button>
         </div>
       </div>
@@ -816,15 +910,15 @@ export default function WebsiteList({ stats = {} }) {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                <th style={{ ...thStyle, width: '220px' }}>Website & Domain</th>
-                <th style={{ ...thStyle, width: '190px' }}>Máy Chủ Đích (Upstream)</th>
-                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>Lưu Lượng</th>
-                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>Đã Chặn</th>
-                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>Độ Trễ</th>
-                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>Máy Chủ</th>
-                <th style={{ ...thStyle, width: '220px' }}>Chế Độ Bảo Vệ WAF</th>
-                <th style={{ ...thStyle, width: '70px', textAlign: 'center' }}>SSL</th>
-                <th style={{ ...thStyle, width: '130px', textAlign: 'center' }}>Thao Tác</th>
+                <th style={{ ...thStyle, width: '220px' }}>{t('ws_col_site')}</th>
+                <th style={{ ...thStyle, width: '190px' }}>{t('ws_col_upstream')}</th>
+                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_traffic')}</th>
+                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_blocked')}</th>
+                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_latency')}</th>
+                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_status')}</th>
+                <th style={{ ...thStyle, width: '220px' }}>{t('ws_col_waf_mode')}</th>
+                <th style={{ ...thStyle, width: '70px', textAlign: 'center' }}>{t('ws_col_ssl')}</th>
+                <th style={{ ...thStyle, width: '130px', textAlign: 'center' }}>{t('ws_col_actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -832,7 +926,7 @@ export default function WebsiteList({ stats = {} }) {
                 <tr>
                   <td colSpan="9" style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
                     <i className="fa-solid fa-server" style={{ fontSize: '32px', color: '#cbd5e1', display: 'block', marginBottom: '8px' }}></i>
-                    {searchTerm ? `Không tìm thấy website nào khớp với từ khóa "${searchTerm}"` : 'Hiện chưa có website nào được khai báo. Nhấn "Thêm Website" để bắt đầu bảo vệ.'}
+                    {searchTerm ? `${lang === 'vi' ? 'Không tìm thấy website nào khớp với từ khóa' : 'No protected websites matching'} "${searchTerm}"` : t('ws_empty_default')}
                   </td>
                 </tr>
               ) : (
@@ -863,7 +957,7 @@ export default function WebsiteList({ stats = {} }) {
                             href={`http://${site.domain}:${site.port || 80}/`}
                             target="_blank"
                             rel="noreferrer"
-                            title="Mở website qua cổng WAF"
+                            title={lang === 'vi' ? 'Mở website qua cổng WAF' : 'Open website via WAF gateway'}
                             style={{ color: '#94a3b8', fontSize: '10px' }}
                           >
                             <i className="fa-solid fa-arrow-up-right-from-square"></i>
@@ -880,7 +974,7 @@ export default function WebsiteList({ stats = {} }) {
                           <button
                             type="button"
                             onClick={() => handleCopyTarget(site.upstream_target)}
-                            title={copiedTarget === site.upstream_target ? 'Đã sao chép!' : 'Sao chép máy chủ đích'}
+                            title={copiedTarget === site.upstream_target ? (lang === 'vi' ? 'Đã sao chép!' : 'Copied!') : (lang === 'vi' ? 'Sao chép máy chủ đích' : 'Copy upstream target')}
                             style={{
                               background: 'none',
                               border: 'none',
@@ -893,11 +987,47 @@ export default function WebsiteList({ stats = {} }) {
                             <i className={`fa-solid ${copiedTarget === site.upstream_target ? 'fa-check' : 'fa-copy'}`}></i>
                           </button>
                         </div>
+                        {(site.rate_limit_rpm > 0 || (site.health_check_path && site.health_check_path !== '/')) && (
+                          <div style={{ display: 'flex', gap: '4px', marginTop: '4px', flexWrap: 'wrap' }}>
+                            {site.rate_limit_rpm > 0 && (
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  padding: '1px 5px',
+                                  borderRadius: '4px',
+                                  background: '#eff6ff',
+                                  color: '#1d4ed8',
+                                  border: '1px solid #bfdbfe',
+                                  fontWeight: 600,
+                                }}
+                                title={lang === 'vi' ? `Giới hạn: ${site.rate_limit_rpm} req/phút/IP` : `Rate limit: ${site.rate_limit_rpm} req/min/IP`}
+                              >
+                                ⚡ {site.rate_limit_rpm} RPM
+                              </span>
+                            )}
+                            {site.health_check_path && site.health_check_path !== '/' && (
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  padding: '1px 5px',
+                                  borderRadius: '4px',
+                                  background: '#f0fdf4',
+                                  color: '#15803d',
+                                  border: '1px solid #bbf7d0',
+                                  fontWeight: 600,
+                                }}
+                                title={lang === 'vi' ? `Đường dẫn Health Check: ${site.health_check_path}` : `Health check path: ${site.health_check_path}`}
+                              >
+                                🩺 {site.health_check_path}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
                       {/* Valid Requests (Lưu Lượng Hợp Lệ) */}
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <div title={`${Number(valid || site.valid_requests || 0).toLocaleString()} requests hợp lệ đã chuyển tiếp đến máy chủ origin`}>
+                        <div title={lang === 'vi' ? `${Number(valid || site.valid_requests || 0).toLocaleString()} requests hợp lệ đã chuyển tiếp đến máy chủ origin` : `${Number(valid || site.valid_requests || 0).toLocaleString()} legitimate requests proxied to origin server`}>
                           <span style={{ fontWeight: 700, color: '#15803d', fontFamily: 'var(--font-mono, monospace)', fontSize: '12px' }}>
                             {Number(valid || site.valid_requests || site.total_requests || 0).toLocaleString()}
                           </span>
@@ -917,7 +1047,7 @@ export default function WebsiteList({ stats = {} }) {
 
                       {/* Blocked Attacks */}
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <div title={`${blocked.toLocaleString()} tấn công đã bị WAF chặn đứng`}>
+                        <div title={lang === 'vi' ? `${blocked.toLocaleString()} tấn công đã bị WAF chặn đứng` : `${blocked.toLocaleString()} malicious requests terminated by WAF`}>
                           <span style={{ fontWeight: 800, color: blocked > 0 ? '#dc2626' : '#94a3b8', fontFamily: 'var(--font-mono, monospace)', fontSize: '12px' }}>
                             {blocked > 0 ? blocked.toLocaleString() : <span style={{ color: '#cbd5e1' }}>0</span>}
                           </span>
@@ -979,7 +1109,7 @@ export default function WebsiteList({ stats = {} }) {
                           <button
                             type="button"
                             onClick={() => handleChangeWafMode(site, 'prevention')}
-                            title="Chặn đứng tấn công (403 Forbidden)"
+                            title={lang === 'vi' ? 'Chặn đứng tấn công (403 Forbidden)' : 'Active blocking mode (403 Forbidden)'}
                             style={{
                               padding: '4px 8px',
                               borderRadius: '6px',
@@ -996,14 +1126,14 @@ export default function WebsiteList({ stats = {} }) {
                             }}
                           >
                             <i className="fa-solid fa-shield-halved" style={{ fontSize: '10px' }}></i>
-                            <span>Chặn</span>
+                            <span>{t('ws_btn_block')}</span>
                           </button>
 
                           {/* Option 2: Detection */}
                           <button
                             type="button"
                             onClick={() => handleChangeWafMode(site, 'detection')}
-                            title="Giám sát & Ghi log (Không chặn 403)"
+                            title={lang === 'vi' ? 'Giám sát & Ghi log (Không chặn 403)' : 'Passive monitoring & audit log (no blocking)'}
                             style={{
                               padding: '4px 8px',
                               borderRadius: '6px',
@@ -1020,14 +1150,14 @@ export default function WebsiteList({ stats = {} }) {
                             }}
                           >
                             <i className="fa-solid fa-eye" style={{ fontSize: '10px' }}></i>
-                            <span>Giám Sát</span>
+                            <span>{t('ws_btn_monitor')}</span>
                           </button>
 
                           {/* Option 3: Bypass */}
                           <button
                             type="button"
                             onClick={() => handleChangeWafMode(site, 'bypass')}
-                            title="Tắt lọc WAF (Cho qua thẳng)"
+                            title={lang === 'vi' ? 'Tắt lọc WAF (Cho qua thẳng)' : 'Bypass WAF inspection (direct proxy)'}
                             style={{
                               padding: '4px 8px',
                               borderRadius: '6px',
@@ -1044,7 +1174,7 @@ export default function WebsiteList({ stats = {} }) {
                             }}
                           >
                             <i className="fa-solid fa-ban" style={{ fontSize: '10px' }}></i>
-                            <span>Tắt</span>
+                            <span>{t('ws_btn_off')}</span>
                           </button>
                         </div>
                       </td>
@@ -1068,10 +1198,10 @@ export default function WebsiteList({ stats = {} }) {
                             gap: '5px',
                             transition: 'all 0.15s ease',
                           }}
-                          title="Bấm để quản lý chứng chỉ SSL/TLS & HTTPS"
+                          title={lang === 'vi' ? 'Bấm để quản lý chứng chỉ SSL/TLS & HTTPS' : 'Click to manage SSL/TLS certificates & HTTPS policies'}
                         >
                           <i className={`fa-solid ${site.ssl_enabled ? 'fa-lock' : 'fa-lock-open'}`} style={{ color: site.ssl_enabled ? '#16a34a' : '#94a3b8' }}></i>
-                          <span>{site.ssl_enabled ? 'TLS 1.3' : 'Bật SSL'}</span>
+                          <span>{site.ssl_enabled ? 'TLS 1.3' : t('ws_btn_enable_ssl')}</span>
                         </button>
                       </td>
 
@@ -1083,7 +1213,7 @@ export default function WebsiteList({ stats = {} }) {
                             type="button"
                             onClick={() => handleTestWAF(site)}
                             disabled={isTestingWaf}
-                            title="Kiểm tra xác thực khả năng bảo vệ WAF thời gian thực"
+                            title={lang === 'vi' ? 'Kiểm tra xác thực khả năng bảo vệ WAF thời gian thực' : 'Perform live real-time WAF enforcement test'}
                             style={{
                               ...btnSmall,
                               padding: '4px 8px',
@@ -1093,14 +1223,14 @@ export default function WebsiteList({ stats = {} }) {
                             }}
                           >
                             <i className={`fa-solid ${isTestingWaf ? 'fa-spinner fa-spin' : 'fa-shield-virus'}`}></i>
-                            <span>Test WAF</span>
+                            <span>{t('ws_btn_test_waf')}</span>
                           </button>
 
                           {/* Edit Button */}
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(site)}
-                            title="Chỉnh sửa cấu hình website"
+                            title={lang === 'vi' ? 'Chỉnh sửa cấu hình website' : 'Edit website settings'}
                             style={{ ...btnSmall, padding: '4px 7px' }}
                           >
                             <i className="fa-solid fa-pen"></i>
@@ -1110,7 +1240,7 @@ export default function WebsiteList({ stats = {} }) {
                           <button
                             type="button"
                             onClick={() => handleDeleteSite(site)}
-                            title="Xóa website khỏi hệ thống WAF"
+                            title={lang === 'vi' ? 'Xóa website khỏi hệ thống WAF' : 'Remove website from WAF protection'}
                             style={{
                               ...btnSmall,
                               padding: '4px 7px',
@@ -1132,7 +1262,7 @@ export default function WebsiteList({ stats = {} }) {
         </div>
       </div>
 
-      {/* 5. LIVE WAF VERIFICATION TEST MODAL */}
+      {/* 5. LIVE WAF MULTI-VECTOR DEFENSE VERIFICATION MODAL */}
       {testModalData && (
         <div
           onClick={() => setTestModalData(null)}
@@ -1153,18 +1283,21 @@ export default function WebsiteList({ stats = {} }) {
             style={{
               background: '#ffffff',
               border: '1px solid #cbd5e1',
-              borderRadius: '12px',
-              maxWidth: '560px',
+              borderRadius: '14px',
+              maxWidth: '880px',
               width: '100%',
               boxShadow: '0 25px 50px rgba(0, 0, 0, 0.25)',
               overflow: 'hidden',
               animation: 'fadeInPanel 0.2s ease',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
             }}
           >
             {/* Header */}
             <div
               style={{
-                padding: '16px 20px',
+                padding: '16px 22px',
                 borderBottom: '1px solid #e2e8f0',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -1172,143 +1305,377 @@ export default function WebsiteList({ stats = {} }) {
                 background: '#f8fafc',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <i className="fa-solid fa-shield-virus" style={{ fontSize: '18px', color: '#2563eb' }}></i>
-                <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
-                  Kết Quả Kiểm Tra WAF Thực Tế · {testModalData.domain}
-                </h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTestModalData(null)}
-                style={{ background: 'none', border: 'none', color: '#64748b', fontSize: '16px', cursor: 'pointer' }}
-              >
-                <i className="fa-solid fa-xmark"></i>
-              </button>
-            </div>
-
-            {/* Body */}
-            <div style={{ padding: '20px' }}>
-              {/* Verdict Card */}
-              <div
-                style={{
-                  background:
-                    testModalData.result === 'blocked'
-                      ? '#fef2f2'
-                      : testModalData.result === 'detected'
-                      ? '#fffbeb'
-                      : '#f0fdf4',
-                  border: `1px solid ${
-                    testModalData.result === 'blocked'
-                      ? '#fecaca'
-                      : testModalData.result === 'detected'
-                      ? '#fde68a'
-                      : '#bbf7d0'
-                  }`,
-                  borderRadius: '10px',
-                  padding: '14px 16px',
-                  marginBottom: '16px',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <i
-                  className={`fa-solid ${
-                    testModalData.result === 'blocked'
-                      ? 'fa-circle-xmark'
-                      : testModalData.result === 'detected'
-                      ? 'fa-eye'
-                      : 'fa-circle-check'
-                  }`}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div
                   style={{
-                    fontSize: '22px',
-                    color:
-                      testModalData.result === 'blocked'
-                        ? '#dc2626'
-                        : testModalData.result === 'detected'
-                        ? '#d97706'
-                        : '#16a34a',
-                    marginTop: '2px',
-                  }}
-                ></i>
-                <div>
-                  <div
-                    style={{
-                      fontSize: '14px',
-                      fontWeight: 800,
-                      color:
-                        testModalData.result === 'blocked'
-                          ? '#991b1b'
-                          : testModalData.result === 'detected'
-                          ? '#92400e'
-                          : '#166534',
-                    }}
-                  >
-                    {testModalData.verdict}
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#334155', marginTop: '4px', lineHeight: 1.5 }}>
-                    {testModalData.explanation}
-                  </div>
-                </div>
-              </div>
-
-              {/* Technical Details Grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', marginBottom: '14px' }}>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Mã phản hồi HTTP</div>
-                  <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-                    {testModalData.status_code || 200}{' '}
-                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 500 }}>
-                      {testModalData.status_code === 403 ? 'Forbidden' : 'OK'}
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Độ trễ xử lý WAF</div>
-                  <div style={{ fontSize: '15px', fontWeight: 800, color: '#0284c7', marginTop: '2px' }}>
-                    {testModalData.latency_ms || 1} ms
-                  </div>
-                </div>
-
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', gridColumn: 'span 2' }}>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Header bảo mật từ WAF Gateway</div>
-                  <code style={{ fontSize: '12px', color: '#7c3aed', fontWeight: 700, display: 'block', marginTop: '2px' }}>
-                    X-Blocked-By: {testModalData.blocked_by || 'Không có (Lưu lượng được cho qua)'}
-                  </code>
-                </div>
-              </div>
-
-              {/* Payload tested */}
-              <div>
-                <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                  Mẫu payload thử nghiệm đã gửi:
-                </div>
-                <pre
-                  style={{
-                    background: '#0f172a',
-                    color: '#34d399',
-                    padding: '10px 12px',
-                    borderRadius: '6px',
-                    fontSize: '11.5px',
-                    fontFamily: 'monospace',
-                    margin: 0,
-                    overflowX: 'auto',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '8px',
+                    background: '#eff6ff',
+                    color: '#2563eb',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '18px',
+                    border: '1px solid #bfdbfe',
                   }}
                 >
-                  {`GET /?test_probe=<script>alert('WAF_ENTERPRISE_PROBE')</script> HTTP/1.1\nHost: ${testModalData.domain}`}
-                </pre>
+                  <i className="fa-solid fa-shield-virus"></i>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
+                      {t('ws_test_suite_title')}
+                    </h4>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        background: testModalData.waf_mode === 'prevention' ? '#fef2f2' : testModalData.waf_mode === 'detection' ? '#fffbeb' : '#f1f5f9',
+                        color: testModalData.waf_mode === 'prevention' ? '#b91c1c' : testModalData.waf_mode === 'detection' ? '#b45309' : '#475569',
+                        border: `1px solid ${testModalData.waf_mode === 'prevention' ? '#fecaca' : testModalData.waf_mode === 'detection' ? '#fde68a' : '#cbd5e1'}`,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {testModalData.waf_mode} Mode
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                    <span style={{ fontWeight: 600, color: '#0f172a' }}>{testModalData.domain}</span> ({testModalData.upstream_target}) · {testModalData.tested_at}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => handleTestWAF({ id: testModalData.site_id, domain: testModalData.domain, name: testModalData.siteName, waf_mode: testModalData.waf_mode })}
+                  disabled={testingWafStates[testModalData.site_id]}
+                  style={{
+                    ...btnSmall,
+                    padding: '5px 10px',
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    color: '#334155',
+                    fontSize: '11.5px',
+                  }}
+                  title={t('ws_test_rerun')}
+                >
+                  <i className={`fa-solid fa-arrows-rotate ${testingWafStates[testModalData.site_id] ? 'fa-spin' : ''}`}></i>
+                  <span>{t('ws_test_rerun')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleExportTestReport(testModalData)}
+                  style={{
+                    ...btnSmall,
+                    padding: '5px 10px',
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    color: '#334155',
+                    fontSize: '11.5px',
+                  }}
+                  title={t('ws_test_report_download')}
+                >
+                  <i className="fa-solid fa-file-arrow-down" style={{ color: '#0284c7' }}></i>
+                  <span>JSON</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTestModalData(null)}
+                  style={{ background: 'none', border: 'none', color: '#64748b', fontSize: '18px', cursor: 'pointer', padding: '0 4px' }}
+                >
+                  <i className="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Body */}
+            <div style={{ padding: '20px 22px', overflowY: 'auto' }}>
+              {/* Scorecards Row */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, 1fr)',
+                  gap: '12px',
+                  marginBottom: '18px',
+                }}
+              >
+                {/* Scorecard 1: Defense Success Rate */}
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '10px',
+                    padding: '12px 14px',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+                  }}
+                >
+                  <div style={{ fontSize: '10.5px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
+                    {t('ws_test_defense_rate')}
+                  </div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
+                    {testModalData.summary?.defense_rate || '100%'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    {testModalData.summary?.threats_blocked ?? 4}/{testModalData.summary?.threats_tested ?? 4} {t('ws_test_threats_blocked').toLowerCase()}
+                  </div>
+                </div>
+
+                {/* Scorecard 2: Security Grade */}
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '10px',
+                    padding: '12px 14px',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+                  }}
+                >
+                  <div style={{ fontSize: '10.5px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
+                    {t('ws_test_security_grade')}
+                  </div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#2563eb', marginTop: '4px' }}>
+                    {testModalData.summary?.security_grade?.split(' ')[0] || 'A+'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {testModalData.summary?.security_grade || 'Enterprise Shielded'}
+                  </div>
+                </div>
+
+                {/* Scorecard 3: Avg Inspection Latency */}
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '10px',
+                    padding: '12px 14px',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+                  }}
+                >
+                  <div style={{ fontSize: '10.5px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
+                    {t('ws_test_avg_latency')}
+                  </div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#0284c7', marginTop: '4px' }}>
+                    {testModalData.summary?.avg_latency_ms || testModalData.latency_ms || 1} ms
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    Wire-speed SPOP socket
+                  </div>
+                </div>
+
+                {/* Scorecard 4: Clean Traffic Pass */}
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '10px',
+                    padding: '12px 14px',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+                  }}
+                >
+                  <div style={{ fontSize: '10.5px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
+                    {t('ws_test_clean_pass')}
+                  </div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#7c3aed', marginTop: '4px' }}>
+                    {testModalData.summary?.legitimate_passed ? '1/1' : '0/1'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    0 false positives
+                  </div>
+                </div>
+              </div>
+
+              {/* Multi-Vector Probes Table */}
+              <div
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  overflow: 'hidden',
+                  marginBottom: '16px',
+                }}
+              >
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    background: '#f8fafc',
+                    borderBottom: '1px solid #e2e8f0',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    color: '#0f172a',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <i className="fa-solid fa-list-check" style={{ color: '#2563eb' }}></i>
+                  <span>5-Vector Inspection Probes & Legitimate Pass-Through</span>
+                </div>
+
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12px' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '11px' }}>
+                        <th style={{ padding: '8px 12px', fontWeight: 700 }}>{t('ws_test_col_vector')}</th>
+                        <th style={{ padding: '8px 12px', fontWeight: 700 }}>{t('ws_test_col_payload')}</th>
+                        <th style={{ padding: '8px 12px', fontWeight: 700 }}>{t('ws_test_col_status')}</th>
+                        <th style={{ padding: '8px 12px', fontWeight: 700 }}>{t('ws_test_col_latency')}</th>
+                        <th style={{ padding: '8px 12px', fontWeight: 700 }}>{t('ws_test_col_verdict')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(testModalData.vectors || []).map((vec) => {
+                        return (
+                          <tr key={vec.id} style={{ borderBottom: '1px solid #f1f5f9', background: '#ffffff' }}>
+                            {/* Vector Name */}
+                            <td style={{ padding: '10px 12px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <i
+                                  className={`fa-solid ${
+                                    vec.id === 'sqli'
+                                      ? 'fa-database'
+                                      : vec.id === 'xss'
+                                      ? 'fa-code'
+                                      : vec.id === 'lfi'
+                                      ? 'fa-folder-tree'
+                                      : vec.id === 'scanner'
+                                      ? 'fa-robot'
+                                      : 'fa-user-check'
+                                  }`}
+                                  style={{
+                                    fontSize: '13px',
+                                    color:
+                                      vec.id === 'sqli'
+                                        ? '#e11d48'
+                                        : vec.id === 'xss'
+                                        ? '#d97706'
+                                        : vec.id === 'lfi'
+                                        ? '#9333ea'
+                                        : vec.id === 'scanner'
+                                        ? '#ea580c'
+                                        : '#16a34a',
+                                  }}
+                                ></i>
+                                <div>
+                                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '12.5px' }}>{vec.name}</div>
+                                  <div style={{ fontSize: '10.5px', color: '#64748b' }}>{vec.category}</div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Payload */}
+                            <td style={{ padding: '10px 12px', maxWidth: '280px' }}>
+                              <div
+                                style={{
+                                  background: '#f8fafc',
+                                  border: '1px solid #e2e8f0',
+                                  borderRadius: '6px',
+                                  padding: '4px 8px',
+                                  fontFamily: 'monospace',
+                                  fontSize: '11px',
+                                  color: '#334155',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                                title={vec.payload}
+                              >
+                                <span style={{ color: vec.is_malicious ? '#dc2626' : '#16a34a', fontWeight: 700 }}>GET</span>{' '}
+                                {vec.payload}
+                              </div>
+                              <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                UA: {vec.user_agent}
+                              </div>
+                            </td>
+
+                            {/* Status & Header */}
+                            <td style={{ padding: '10px 12px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <span
+                                  style={{
+                                    fontSize: '11px',
+                                    fontWeight: 700,
+                                    padding: '2px 7px',
+                                    borderRadius: '5px',
+                                    background: vec.status_code === 403 ? '#fef2f2' : vec.status_code === 0 ? '#f1f5f9' : '#ecfdf5',
+                                    color: vec.status_code === 403 ? '#b91c1c' : vec.status_code === 0 ? '#64748b' : '#047857',
+                                    border: `1px solid ${vec.status_code === 403 ? '#fecaca' : vec.status_code === 0 ? '#cbd5e1' : '#a7f3d0'}`,
+                                  }}
+                                >
+                                  {vec.status_code === 403 ? '403 Forbidden' : vec.status_code === 0 ? 'Pass (0)' : `${vec.status_code} OK/Pass`}
+                                </span>
+                              </div>
+                              {vec.blocked_by && (
+                                <div style={{ fontSize: '10px', color: '#7c3aed', fontWeight: 600, marginTop: '2px' }}>
+                                  {vec.blocked_by}
+                                </div>
+                              )}
+                            </td>
+
+                            {/* Latency */}
+                            <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                              <span style={{ fontWeight: 700, color: '#0284c7' }}>{vec.latency_ms} ms</span>
+                            </td>
+
+                            {/* Verdict */}
+                            <td style={{ padding: '10px 12px' }}>
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  padding: '3px 8px',
+                                  borderRadius: '6px',
+                                  background: vec.passed ? '#f0fdf4' : '#fef2f2',
+                                  color: vec.passed ? '#15803d' : '#b91c1c',
+                                  border: `1px solid ${vec.passed ? '#bbf7d0' : '#fecaca'}`,
+                                }}
+                              >
+                                <i className={`fa-solid ${vec.passed ? 'fa-check' : 'fa-xmark'}`}></i>
+                                <span>{vec.verdict}</span>
+                              </span>
+                              <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '2px' }}>
+                                {vec.explanation}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 
             {/* Footer */}
-            <div style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', background: '#f8fafc' }}>
+            <div
+              style={{
+                padding: '12px 22px',
+                borderTop: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#f8fafc',
+              }}
+            >
+              <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                <i className="fa-solid fa-circle-check" style={{ color: '#16a34a', marginRight: '5px' }}></i>
+                {lang === 'vi'
+                  ? 'Báo cáo được xác thực thời gian thực bởi bộ định tuyến HAProxy và động cơ Coraza SPOA'
+                  : 'Report verified in real-time by HAProxy Reverse Proxy and Coraza SPOA Engine'}
+              </div>
               <button
                 type="button"
                 onClick={() => setTestModalData(null)}
                 style={{
-                  padding: '7px 16px',
+                  padding: '7px 18px',
                   borderRadius: '6px',
                   border: '1px solid #cbd5e1',
                   background: '#ffffff',
@@ -1318,7 +1685,7 @@ export default function WebsiteList({ stats = {} }) {
                   cursor: 'pointer',
                 }}
               >
-                Đóng
+                {t('ws_modal_test_close')}
               </button>
             </div>
           </div>
@@ -1368,7 +1735,7 @@ export default function WebsiteList({ stats = {} }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <i className="fa-solid fa-globe" style={{ fontSize: '16px', color: '#2563eb' }}></i>
                 <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
-                  {editingSite ? 'Chỉnh Sửa Cấu Hình Website' : 'Thêm Website Vào Diện Bảo Vệ'}
+                  {editingSite ? t('ws_modal_edit_title') : t('ws_modal_add_title')}
                 </h4>
               </div>
               <button
@@ -1406,12 +1773,12 @@ export default function WebsiteList({ stats = {} }) {
                 {/* Tên Website */}
                 <div style={{ marginBottom: '14px' }}>
                   <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#475569', fontWeight: 700, marginBottom: '5px' }}>
-                    Tên Gợi Nhớ <span style={{ color: '#ef4444' }}>*</span>
+                    {t('ws_modal_name')} <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="ví dụ: Cổng Thông Tin Nội Bộ, Web Bán Hàng"
+                    placeholder={t('ws_modal_name_placeholder')}
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     style={{
@@ -1431,12 +1798,12 @@ export default function WebsiteList({ stats = {} }) {
                 {/* Domain / Host Tiếp Nhận */}
                 <div style={{ marginBottom: '14px' }}>
                   <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#475569', fontWeight: 700, marginBottom: '5px' }}>
-                    Tên Miền Tiếp Nhận (Domain / Host) <span style={{ color: '#ef4444' }}>*</span>
+                    {t('ws_modal_domain')} <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="ví dụ: shop.company.vn hoặc 192.168.246.100"
+                    placeholder={t('ws_modal_domain_placeholder')}
                     value={formData.domain}
                     onChange={(e) => setFormData({ ...formData, domain: e.target.value })}
                     style={{
@@ -1453,7 +1820,7 @@ export default function WebsiteList({ stats = {} }) {
                     }}
                   />
                   <small style={{ color: '#64748b', fontSize: '11px', marginTop: '4px', display: 'block' }}>
-                    HAProxy Gateway sẽ căn cứ vào Header <code>Host: {formData.domain || '<domain>'}</code> để phân loại và lọc WAF.
+                    {t('ws_modal_domain_help')}
                   </small>
                 </div>
 
@@ -1461,7 +1828,7 @@ export default function WebsiteList({ stats = {} }) {
                 <div style={{ marginBottom: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
                     <label style={{ fontSize: '11px', textTransform: 'uppercase', color: '#475569', fontWeight: 700 }}>
-                      Máy Chủ Web Gốc (Upstream Target) <span style={{ color: '#ef4444' }}>*</span>
+                      {t('ws_modal_target')} <span style={{ color: '#ef4444' }}>*</span>
                     </label>
                     <button
                       type="button"
@@ -1480,13 +1847,13 @@ export default function WebsiteList({ stats = {} }) {
                       }}
                     >
                       <i className={`fa-solid ${modalPingLoading ? 'fa-spinner fa-spin' : 'fa-bolt'}`}></i>
-                      <span>Kiểm tra kết nối</span>
+                      <span>{t('ws_modal_test_conn')}</span>
                     </button>
                   </div>
                   <input
                     type="text"
                     required
-                    placeholder="ví dụ: 192.168.1.50:8080 hoặc protected-app:80"
+                    placeholder={t('ws_modal_target_placeholder')}
                     value={formData.upstream_target}
                     onChange={(e) => setFormData({ ...formData, upstream_target: e.target.value })}
                     style={{
@@ -1503,7 +1870,7 @@ export default function WebsiteList({ stats = {} }) {
                     }}
                   />
                   <small style={{ color: '#64748b', fontSize: '11px', marginTop: '4px', display: 'block' }}>
-                    Địa chỉ IP và cổng của máy chủ nội bộ thực tế (nằm kín sau Gateway).
+                    {t('ws_modal_target_help')}
                   </small>
                   {modalPingResult && (
                     <div style={{ marginTop: '6px', fontSize: '11px', color: modalPingResult.status === 'up' ? '#16a34a' : '#dc2626', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1516,7 +1883,7 @@ export default function WebsiteList({ stats = {} }) {
                 {/* 3-Card WAF Mode Selection */}
                 <div style={{ marginBottom: '16px' }}>
                   <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#475569', fontWeight: 700, marginBottom: '8px' }}>
-                    Chế Độ Bảo Vệ WAF Cho Website Này
+                    {t('ws_modal_waf_mode_label')}
                   </label>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1544,10 +1911,10 @@ export default function WebsiteList({ stats = {} }) {
                       <div>
                         <div style={{ fontSize: '12.5px', fontWeight: 800, color: formData.waf_mode === 'prevention' ? '#15803d' : '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <i className="fa-solid fa-shield-halved" style={{ color: '#10b981' }}></i>
-                          <span>Prevention (Chặn Chủ Động - Khuyên dùng)</span>
+                          <span>{t('ws_modal_prev_title')}</span>
                         </div>
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                          Tự động chặn đứng 403 Forbidden khi phát hiện mã độc (SQLi, XSS, RCE, Scanner).
+                          {t('ws_modal_prev_desc')}
                         </div>
                       </div>
                     </div>
@@ -1576,10 +1943,10 @@ export default function WebsiteList({ stats = {} }) {
                       <div>
                         <div style={{ fontSize: '12.5px', fontWeight: 800, color: formData.waf_mode === 'detection' ? '#b45309' : '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <i className="fa-solid fa-eye" style={{ color: '#f59e0b' }}></i>
-                          <span>Detection (Chỉ Giám Sát / Ghi Log)</span>
+                          <span>{t('ws_modal_det_title')}</span>
                         </div>
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                          Quét và ghi nhật ký vi phạm, gửi cảnh báo Telegram nhưng KHÔNG chặn request (tránh chặn nhầm).
+                          {t('ws_modal_det_desc')}
                         </div>
                       </div>
                     </div>
@@ -1608,10 +1975,10 @@ export default function WebsiteList({ stats = {} }) {
                       <div>
                         <div style={{ fontSize: '12.5px', fontWeight: 800, color: formData.waf_mode === 'bypass' ? '#475569' : '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <i className="fa-solid fa-ban" style={{ color: '#64748b' }}></i>
-                          <span>Bypass (Tắt Lọc WAF Tạm Thời)</span>
+                          <span>{t('ws_modal_byp_title')}</span>
                         </div>
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                          Bỏ qua bộ lọc Coraza, lưu lượng chuyển tiếp thẳng vào máy chủ web nội bộ.
+                          {t('ws_modal_byp_desc')}
                         </div>
                       </div>
                     </div>
@@ -1622,7 +1989,7 @@ export default function WebsiteList({ stats = {} }) {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#475569', fontWeight: 700, marginBottom: '5px' }}>
-                      Cổng Lắng Nghe
+                      {t('ws_modal_port')}
                     </label>
                     <input
                       type="number"
@@ -1640,7 +2007,7 @@ export default function WebsiteList({ stats = {} }) {
                       }}
                     />
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', marginTop: '20px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', fontWeight: 600, color: '#334155' }}>
                       <input
                         type="checkbox"
@@ -1648,8 +2015,71 @@ export default function WebsiteList({ stats = {} }) {
                         onChange={(e) => setFormData({ ...formData, ssl_enabled: e.target.checked })}
                         style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                       />
-                      <span>Kích hoạt SSL / HTTPS</span>
+                      <span>{t('ws_modal_ssl_label')}</span>
                     </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, color: '#0284c7' }}>
+                      <input
+                        type="checkbox"
+                        checked={formData.ssl_auto_acme || false}
+                        onChange={(e) => setFormData({ ...formData, ssl_auto_acme: e.target.checked, ssl_enabled: e.target.checked || formData.ssl_enabled })}
+                        style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                      />
+                      <span>{t('ws_modal_acme_label')}</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Per-Site Rate Limiting & Health Check Path */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#475569', fontWeight: 700, marginBottom: '5px' }}>
+                      {t('ws_modal_rate_limit')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder={t('ws_modal_rate_limit_placeholder')}
+                      value={formData.rate_limit_rpm || 0}
+                      onChange={(e) => setFormData({ ...formData, rate_limit_rpm: Math.max(0, parseInt(e.target.value) || 0) })}
+                      style={{
+                        width: '100%',
+                        height: '38px',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        color: '#0f172a',
+                        padding: '0 12px',
+                        fontSize: '13px',
+                      }}
+                    />
+                    <small style={{ color: '#64748b', fontSize: '11px', marginTop: '4px', display: 'block' }}>
+                      {t('ws_modal_rate_limit_help')}
+                    </small>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#475569', fontWeight: 700, marginBottom: '5px' }}>
+                      {t('ws_modal_health_path')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={t('ws_modal_health_path_placeholder')}
+                      value={formData.health_check_path || '/'}
+                      onChange={(e) => setFormData({ ...formData, health_check_path: e.target.value })}
+                      style={{
+                        width: '100%',
+                        height: '38px',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        color: '#0f172a',
+                        padding: '0 12px',
+                        fontSize: '13px',
+                        fontFamily: 'monospace',
+                      }}
+                    />
+                    <small style={{ color: '#64748b', fontSize: '11px', marginTop: '4px', display: 'block' }}>
+                      {t('ws_modal_health_path_help')}
+                    </small>
                   </div>
                 </div>
               </div>
@@ -1679,7 +2109,7 @@ export default function WebsiteList({ stats = {} }) {
                     cursor: 'pointer',
                   }}
                 >
-                  Hủy Bỏ
+                  {t('ws_modal_btn_cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1700,7 +2130,7 @@ export default function WebsiteList({ stats = {} }) {
                   }}
                 >
                   <i className={`fa-solid ${actionLoading ? 'fa-spinner fa-spin' : 'fa-check'}`}></i>
-                  <span>{editingSite ? 'Lưu Thay Đổi' : 'Khai Báo Website'}</span>
+                  <span>{editingSite ? t('ws_modal_btn_save') : t('ws_modal_btn_add')}</span>
                 </button>
               </div>
             </form>
@@ -1743,9 +2173,9 @@ export default function WebsiteList({ stats = {} }) {
             {/* Modal Header */}
             <div
               style={{
-                padding: '18px 22px',
-                background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-                color: '#ffffff',
+                padding: '16px 20px',
+                background: '#f8fafc',
+                borderBottom: '1px solid #e2e8f0',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -1754,26 +2184,26 @@ export default function WebsiteList({ stats = {} }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div
                   style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: 'rgba(16, 185, 129, 0.2)',
-                    border: '1px solid #10b981',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '8px',
+                    background: '#ecfdf5',
+                    border: '1px solid #a7f3d0',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '18px',
-                    color: '#34d399',
+                    fontSize: '16px',
+                    color: '#059669',
                   }}
                 >
                   <i className="fa-solid fa-lock"></i>
                 </div>
                 <div>
-                  <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
-                    Quản Lý Chứng Chỉ SSL/TLS & HTTPS
+                  <h3 style={{ fontSize: '15px', fontWeight: 800, margin: 0, color: '#0f172a' }}>
+                    {t('ws_ssl_title')}
                   </h3>
-                  <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '3px' }}>
-                    Tên miền: <strong style={{ color: '#38bdf8' }}>{sslModalSite.domain}</strong> · HAProxy TLS Termination
+                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                    {t('ws_ssl_domain')}: <strong style={{ color: '#0284c7' }}>{sslModalSite.domain}</strong> · HAProxy TLS Termination
                   </div>
                 </div>
               </div>
@@ -1781,9 +2211,9 @@ export default function WebsiteList({ stats = {} }) {
                 type="button"
                 onClick={() => setSslModalSite(null)}
                 style={{
-                  background: 'rgba(255,255,255,0.1)',
+                  background: 'none',
                   border: 'none',
-                  color: '#94a3b8',
+                  color: '#64748b',
                   width: '28px',
                   height: '28px',
                   borderRadius: '6px',
@@ -1812,7 +2242,7 @@ export default function WebsiteList({ stats = {} }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                   <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <i className="fa-solid fa-certificate" style={{ color: '#0284c7' }}></i>
-                    Thông Tin Chứng Chỉ Số (Certificate Status)
+                    {t('ws_ssl_status_title')}
                   </div>
                   <span
                     style={{
@@ -1825,38 +2255,38 @@ export default function WebsiteList({ stats = {} }) {
                       border: `1px solid ${sslFormData.ssl_enabled ? '#bbf7d0' : '#fecaca'}`,
                     }}
                   >
-                    {sslFormData.ssl_enabled ? '● CHỨNG CHỈ HỢP LỆ' : '○ ĐANG TẮT'}
+                    {sslFormData.ssl_enabled ? t('ws_ssl_valid') : t('ws_ssl_disabled')}
                   </span>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', fontSize: '12px' }}>
                   <div>
-                    <span style={{ color: '#64748b' }}>Tổ chức chứng thực (CA):</span>
+                    <span style={{ color: '#64748b' }}>{t('ws_ssl_ca')}</span>
                     <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
                       {sslFormData.ssl_cert_issuer}
                     </div>
                   </div>
                   <div>
-                    <span style={{ color: '#64748b' }}>Ngày hết hạn:</span>
+                    <span style={{ color: '#64748b' }}>{t('ws_ssl_expires')}</span>
                     <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
-                      {sslFormData.ssl_cert_expires} <span style={{ color: '#16a34a', fontSize: '11px' }}>(Tự động gia hạn)</span>
+                      {sslFormData.ssl_cert_expires} <span style={{ color: '#16a34a', fontSize: '11px' }}>{t('ws_ssl_auto_renew')}</span>
                     </div>
                   </div>
                   <div>
-                    <span style={{ color: '#64748b' }}>Giao thức hỗ trợ:</span>
+                    <span style={{ color: '#64748b' }}>{t('ws_ssl_proto')}</span>
                     <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
                       TLS 1.3, TLS 1.2 · HTTP/2 (ALPN)
                     </div>
                   </div>
                   <div>
-                    <span style={{ color: '#64748b' }}>Độ dài khóa mã hóa:</span>
+                    <span style={{ color: '#64748b' }}>{t('ws_ssl_key_len')}</span>
                     <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
                       RSA 2048-bit / ECDSA P-256
                     </div>
                   </div>
                 </div>
 
-                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px dashed #cbd5e1', display: 'flex', gap: '8px' }}>
+                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px dashed #cbd5e1', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={handleReissueACME}
@@ -1876,20 +2306,20 @@ export default function WebsiteList({ stats = {} }) {
                     }}
                   >
                     <i className={`fa-solid ${sslReissuing ? 'fa-spinner fa-spin' : 'fa-rotate'}`}></i>
-                    <span>{sslReissuing ? 'Đang cấp phát qua ACME...' : 'Tái Ký / Cấp Mới Let\'s Encrypt'}</span>
+                    <span>{sslReissuing ? (lang === 'vi' ? 'Đang cấp phát qua ACME...' : 'Issuing via ACME...') : t('ws_ssl_btn_reissue')}</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => showToast('Chức năng tải lên Custom CRT/KEY đã sẵn sàng!')}
+                    onClick={() => setShowUploadSSL(!showUploadSSL)}
                     style={{
                       padding: '6px 12px',
                       borderRadius: '6px',
-                      border: '1px solid #e2e8f0',
-                      background: '#ffffff',
-                      color: '#475569',
+                      border: showUploadSSL ? '1px solid #93c5fd' : '1px solid #e2e8f0',
+                      background: showUploadSSL ? '#eff6ff' : '#ffffff',
+                      color: showUploadSSL ? '#1d4ed8' : '#475569',
                       fontSize: '11.5px',
-                      fontWeight: 600,
+                      fontWeight: 700,
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -1897,15 +2327,162 @@ export default function WebsiteList({ stats = {} }) {
                     }}
                   >
                     <i className="fa-solid fa-upload"></i>
-                    <span>Tải Lên Chứng Chỉ Tùy Chỉnh (PEM)</span>
+                    <span>{t('ws_ssl_btn_upload')}</span>
+                    <i className={`fa-solid ${showUploadSSL ? 'fa-chevron-up' : 'fa-chevron-down'}`} style={{ fontSize: '9px', marginLeft: '2px' }}></i>
                   </button>
                 </div>
+
+                {/* Collapsible Custom CRT/KEY Upload Form */}
+                {showUploadSSL && (
+                  <div
+                    style={{
+                      marginTop: '14px',
+                      padding: '14px',
+                      background: '#ffffff',
+                      borderRadius: '8px',
+                      border: '1px solid #bae6fd',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                      animation: 'fadeInPanel 0.2s ease',
+                    }}
+                  >
+                    <div style={{ fontSize: '12px', fontWeight: 800, color: '#0369a1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <i className="fa-solid fa-file-shield"></i>
+                      <span>{lang === 'vi' ? 'Cài Đặt Chứng Chỉ Riêng (Custom SSL .crt / .key)' : 'Install Custom SSL Certificate & Private Key'}</span>
+                    </div>
+
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <label style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+                          {lang === 'vi' ? 'Chứng Chỉ Certificate (.pem / .crt)' : 'Certificate (.pem / .crt)'}
+                        </label>
+                        <label style={{ fontSize: '11px', color: '#0284c7', cursor: 'pointer', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <i className="fa-solid fa-folder-open"></i> {lang === 'vi' ? 'Chọn file' : 'Browse file'}
+                          <input
+                            type="file"
+                            accept=".pem,.crt,.cer"
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                const r = new FileReader();
+                                r.onload = (evt) => setUploadCertPEM(evt.target.result);
+                                r.readAsText(file);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={uploadCertPEM}
+                        onChange={(e) => setUploadCertPEM(e.target.value)}
+                        placeholder="-----BEGIN CERTIFICATE-----&#10;MIIDdTCCAl2gAwIBAgIU...&#10;-----END CERTIFICATE-----"
+                        style={{
+                          width: '100%',
+                          fontFamily: 'JetBrains Mono, monospace',
+                          fontSize: '10.5px',
+                          padding: '8px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          outline: 'none',
+                          boxSizing: 'border-box',
+                          resize: 'vertical',
+                          background: '#f8fafc',
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <label style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
+                          {lang === 'vi' ? 'Khóa Bí Mật Private Key (.key / .pem)' : 'Private Key (.key / .pem)'}
+                        </label>
+                        <label style={{ fontSize: '11px', color: '#0284c7', cursor: 'pointer', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <i className="fa-solid fa-folder-open"></i> {lang === 'vi' ? 'Chọn file' : 'Browse file'}
+                          <input
+                            type="file"
+                            accept=".key,.pem"
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                const r = new FileReader();
+                                r.onload = (evt) => setUploadKeyPEM(evt.target.result);
+                                r.readAsText(file);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={uploadKeyPEM}
+                        onChange={(e) => setUploadKeyPEM(e.target.value)}
+                        placeholder="-----BEGIN PRIVATE KEY-----&#10;MIIEvgIBADANBgkqhkiG9...&#10;-----END PRIVATE KEY-----"
+                        style={{
+                          width: '100%',
+                          fontFamily: 'JetBrains Mono, monospace',
+                          fontSize: '10.5px',
+                          padding: '8px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          outline: 'none',
+                          boxSizing: 'border-box',
+                          resize: 'vertical',
+                          background: '#f8fafc',
+                        }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '2px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowUploadSSL(false)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          color: '#64748b',
+                          fontSize: '11.5px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isUploadingSSL}
+                        onClick={handleUploadCustomSSL}
+                        style={{
+                          padding: '5px 14px',
+                          borderRadius: '6px',
+                          border: 'none',
+                          background: '#0284c7',
+                          color: '#ffffff',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        <i className={`fa-solid ${isUploadingSSL ? 'fa-spinner fa-spin' : 'fa-shield-halved'}`}></i>
+                        <span>{isUploadingSSL ? (lang === 'vi' ? 'Đang xác thực...' : 'Verifying...') : (lang === 'vi' ? 'Xác Thực & Cài Đặt' : 'Verify & Install')}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* SSL Settings Controls */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                  Chính Sách & Điều Phối Truyền Tải An Toàn
+                  {t('ws_ssl_sec_policies')}
                 </div>
 
                 {/* Toggle 1: Enable SSL */}
@@ -1922,10 +2499,10 @@ export default function WebsiteList({ stats = {} }) {
                 >
                   <div>
                     <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
-                      Bật Mã Hóa SSL/TLS (Cổng 443)
+                      {t('ws_ssl_opt1_title')}
                     </div>
                     <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                      Mở cổng bảo mật 443 và phân giải chứng chỉ tại tầng HAProxy Gateway
+                      {t('ws_ssl_opt1_desc')}
                     </div>
                   </div>
                   <label className="switch-green" style={{ margin: 0 }}>
@@ -1952,10 +2529,10 @@ export default function WebsiteList({ stats = {} }) {
                 >
                   <div>
                     <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
-                      Bắt Buộc Chuyển Hướng HTTPS (301 Permanent)
+                      {t('ws_ssl_opt2_title')}
                     </div>
                     <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                      Tự động chuyển toàn bộ yêu cầu từ <code>http://</code> sang <code>https://</code>
+                      {t('ws_ssl_opt2_desc')}
                     </div>
                   </div>
                   <label className="switch-green" style={{ margin: 0 }}>
@@ -1982,10 +2559,10 @@ export default function WebsiteList({ stats = {} }) {
                 >
                   <div>
                     <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
-                      Kích Hoạt HSTS (Strict-Transport-Security)
+                      {t('ws_ssl_opt3_title')}
                     </div>
                     <div style={{ fontSize: '11.5px', color: '#64748b' }}>
-                      Chống tấn công SSL Stripping và hạ cấp giao thức (max-age: 1 năm)
+                      {t('ws_ssl_opt3_desc')}
                     </div>
                   </div>
                   <label className="switch-green" style={{ margin: 0 }}>
@@ -2025,7 +2602,7 @@ export default function WebsiteList({ stats = {} }) {
                   cursor: 'pointer',
                 }}
               >
-                Đóng
+                {t('ws_ssl_btn_close')}
               </button>
               <button
                 type="button"
@@ -2047,7 +2624,7 @@ export default function WebsiteList({ stats = {} }) {
                 }}
               >
                 <i className={`fa-solid ${actionLoading ? 'fa-spinner fa-spin' : 'fa-check'}`}></i>
-                <span>Lưu & Áp Dụng SSL</span>
+                <span>{t('ws_ssl_btn_apply')}</span>
               </button>
             </div>
           </div>

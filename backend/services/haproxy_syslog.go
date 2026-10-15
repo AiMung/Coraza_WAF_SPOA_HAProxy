@@ -114,6 +114,10 @@ func ProcessHAProxyLogLine(line string) bool {
 		attackType = "CC Flood / HTTP Flood"
 		ruleID = 10003
 		ruleMsg = "Request burst exceeded rate limit threshold; HTTP 429 Challenge triggered"
+	case strings.Contains(blockedReason, "Geo"):
+		attackType = "Geo-Fencing Policy Violation"
+		ruleID = 999990
+		ruleMsg = "Request blocked: Client country is restricted by aaWAF Geo-Fencing Policy"
 	default:
 		attackType = "HAProxy Fast-Path Deny"
 		ruleID = 10000

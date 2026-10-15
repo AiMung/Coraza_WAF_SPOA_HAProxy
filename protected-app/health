@@ -1,0 +1,11 @@
+{
+  "status": "UP",
+  "service": "Enterprise Core Upstream Application",
+  "healthy": true,
+  "version": "2.4.0-enterprise",
+  "gateway": "HAProxy 2.8+ Wire-Speed Reverse Proxy",
+  "waf_filter": "Coraza SPOA Engine L7 CRS v4.0",
+  "latency_ms": 1,
+  "uptime": "99.99%",
+  "timestamp": "2026-10-13T12:00:00Z"
+}

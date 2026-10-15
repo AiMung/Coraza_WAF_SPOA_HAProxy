@@ -1,0 +1,176 @@
+HTTP/1.0 429 Too Many Requests
+Cache-Control: no-cache
+Connection: close
+Content-Type: text/html; charset=UTF-8
+Retry-After: 60
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>429 Too Many Requests — DLU WAF Rate Limit Shield</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+        body {
+            background-color: #0b0f19;
+            color: #94a3b8;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 16px;
+            background-image: radial-gradient(circle at 50% 20%, rgba(245, 158, 11, 0.12) 0%, transparent 60%);
+        }
+        .card {
+            width: 100%;
+            max-width: 520px;
+            background: #111827;
+            border: 1px solid #1f2937;
+            border-radius: 18px;
+            padding: 38px 30px;
+            text-align: center;
+            box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7);
+            position: relative;
+            overflow: hidden;
+        }
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #d97706, #f59e0b);
+        }
+        .meter-icon {
+            width: 72px;
+            height: 72px;
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 20px;
+            color: #fbbf24;
+            font-size: 32px;
+            box-shadow: 0 0 25px rgba(245, 158, 11, 0.25);
+            animation: pulseAmber 3s infinite ease-in-out;
+        }
+        @keyframes pulseAmber {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 20px rgba(245, 158, 11, 0.25); }
+            50% { transform: scale(1.04); box-shadow: 0 0 35px rgba(245, 158, 11, 0.45); }
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            background: rgba(245, 158, 11, 0.15);
+            color: #fef3c7;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+        h1 {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 8px;
+            letter-spacing: -0.3px;
+        }
+        p {
+            font-size: 13.5px;
+            color: #94a3b8;
+            line-height: 1.6;
+            margin-bottom: 24px;
+        }
+        .ray-bar {
+            background: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 12px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11.5px;
+            margin-bottom: 24px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .ray-label { color: #64748b; font-weight: 600; }
+        .ray-val { color: #fbbf24; font-weight: 700; }
+        .btn-retry {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 9px 18px;
+            background: #d97706;
+            color: #ffffff;
+            border-radius: 8px;
+            font-size: 12.5px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: all 0.15s;
+            cursor: pointer;
+            border: none;
+        }
+        .btn-retry:hover { background: #b45309; }
+        .footer {
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid #1f2937;
+            font-size: 11.5px;
+            color: #64748b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .footer strong { color: #cbd5e1; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="meter-icon">
+            <i class="fa-solid fa-gauge-high"></i>
+        </div>
+        <span class="badge"><i class="fa-solid fa-bolt"></i> 429 Too Many Requests · Rate Limited</span>
+        <h1>Vượt Quá Tần Suất Truy Cập</h1>
+        <p>
+            Bạn đã gửi quá nhiều yêu cầu tới hệ thống trong thời gian ngắn. Vui lòng chờ vài giây để hệ thống tự động giải phóng giới hạn.
+        </p>
+
+        <div class="ray-bar">
+            <span class="ray-label">DLU Ray ID:</span>
+            <span class="ray-val" id="rayId">loading...</span>
+        </div>
+
+        <div>
+            <button onclick="window.location.reload()" class="btn-retry">
+                <i class="fa-solid fa-rotate-right"></i> Tải Lại Trang
+            </button>
+        </div>
+
+        <div class="footer">
+            <i class="fa-solid fa-shield" style="color: #f59e0b;"></i>
+            <span>Bảo vệ bởi <strong>DLU aaWAF</strong> · Đại Học Đà Lạt</span>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const hex = () => Math.random().toString(16).substring(2, 6);
+            document.getElementById('rayId').textContent = 'dlu-' + hex() + hex() + '-' + hex() + hex();
+        })();
+    </script>
+</body>
+</html>

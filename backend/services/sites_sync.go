@@ -27,6 +27,8 @@ type ProtectedSiteForSync struct {
 	SSLHsts          bool
 	WAFMode          string // "prevention", "detection", "bypass"
 	Status           string // "active", "disabled"
+	RateLimitRPM     int
+	HealthCheckPath  string
 }
 
 // haproxyConfigTemplate is the Go template for generating a complete haproxy.cfg
@@ -48,6 +50,7 @@ defaults
     timeout server 1m
     timeout connect 10s
     errorfile 403 /usr/local/etc/haproxy/errors/403.http
+    errorfile 503 /usr/local/etc/haproxy/errors/503.http
 
 frontend default
     mode http
@@ -64,7 +67,17 @@ frontend default
     acl is_whitelisted src -f /usr/local/etc/haproxy/rules/whitelist.ips
     acl is_blacklisted src -f /usr/local/etc/haproxy/rules/blacklist.ips
     http-request set-var(txn.blocked_by) str(HAProxy-IP-Blacklist) if is_blacklisted !is_whitelisted
-    http-request deny deny_status 403 hdr "X-Blocked-By" "HAProxy-IP-Blacklist" if is_blacklisted !is_whitelisted
+    http-request deny deny_status 403 default-errorfiles hdr "X-Blocked-By" "HAProxy-IP-Blacklist" if is_blacklisted !is_whitelisted
+
+    # ========================================
+    # Geo-Fencing Enforcement Policy (Fast-Path)
+    # ========================================
+    http-request set-var(txn.client_country) src,map_ip(/usr/local/etc/haproxy/rules/geoip.map,VN)
+    http-request set-var(txn.client_country) req.hdr(X-Country-Code) if { req.hdr(X-Country-Code) -m found }
+    http-request set-var(txn.client_country) req.hdr(X-Simulated-Country) if { req.hdr(X-Simulated-Country) -m found }
+    acl is_geo_blocked var(txn.client_country) -m str -f /usr/local/etc/haproxy/rules/blocked_countries.lst
+    http-request set-var(txn.blocked_by) str(aaWAF-Geo-Fencing) if is_geo_blocked !is_whitelisted
+    http-request deny deny_status 403 default-errorfiles hdr "X-Blocked-By" "aaWAF-Geo-Fencing" hdr "X-Blocked-Country" %[var(txn.client_country)] if is_geo_blocked !is_whitelisted
 
     # ========================================
     # Internal Challenge & API Gateway
@@ -78,7 +91,7 @@ frontend default
     # ========================================
     acl is_scanner_agent hdr_sub(user-agent) -i sqlmap nikto acunetix nessus masscan gobuster dirbuster wpscan
     http-request set-var(txn.blocked_by) str(aaWAF-Scanner-Shield) if is_scanner_agent !is_whitelisted
-    http-request deny deny_status 403 hdr "X-Blocked-By" "aaWAF-Scanner-Shield" if is_scanner_agent !is_whitelisted
+    http-request deny deny_status 403 default-errorfiles hdr "X-Blocked-By" "aaWAF-Scanner-Shield" if is_scanner_agent !is_whitelisted
 {{- end }}
 
 {{- if .CCEnabled }}
@@ -97,10 +110,10 @@ frontend default
 
 {{- if eq .CCAction "block_429" }}
     http-request set-var(txn.blocked_by) str(aaWAF-CC-Shield) if is_cc_flooding is_cc_target_site !is_whitelisted !has_waf_clearance !is_waf_challenge
-    http-request deny deny_status 429 hdr "X-Blocked-By" "aaWAF-CC-Shield" if is_cc_flooding is_cc_target_site !is_whitelisted !has_waf_clearance !is_waf_challenge
+    http-request return status 429 errorfile /usr/local/etc/haproxy/errors/429.http hdr "Retry-After" "60" hdr "X-Blocked-By" "aaWAF-CC-Shield" if is_cc_flooding is_cc_target_site !is_whitelisted !has_waf_clearance !is_waf_challenge
 {{- else if eq .CCAction "auto_ban" }}
     http-request set-var(txn.blocked_by) str(aaWAF-CC-Shield-AutoBan) if is_cc_flooding is_cc_target_site !is_whitelisted !has_waf_clearance !is_waf_challenge
-    http-request deny deny_status 403 hdr "X-Blocked-By" "aaWAF-CC-Shield-AutoBan" if is_cc_flooding is_cc_target_site !is_whitelisted !has_waf_clearance !is_waf_challenge
+    http-request deny deny_status 403 default-errorfiles hdr "X-Blocked-By" "aaWAF-CC-Shield-AutoBan" if is_cc_flooding is_cc_target_site !is_whitelisted !has_waf_clearance !is_waf_challenge
 {{- else }}
     # Challenge Mode (Redirect to /waf-challenge)
     http-request set-var(txn.blocked_by) str(aaWAF-CC-Challenge) if is_cc_flooding is_cc_target_site !is_whitelisted !has_waf_clearance !is_waf_challenge
@@ -114,10 +127,10 @@ frontend default
 
 {{- if eq .CCAction "block_429" }}
     http-request set-var(txn.blocked_by) str(aaWAF-CC-Shield) if is_cc_flooding !is_whitelisted !has_waf_clearance !is_waf_challenge
-    http-request deny deny_status 429 hdr "X-Blocked-By" "aaWAF-CC-Shield" if is_cc_flooding !is_whitelisted !has_waf_clearance !is_waf_challenge
+    http-request return status 429 errorfile /usr/local/etc/haproxy/errors/429.http hdr "Retry-After" "60" hdr "X-Blocked-By" "aaWAF-CC-Shield" if is_cc_flooding !is_whitelisted !has_waf_clearance !is_waf_challenge
 {{- else if eq .CCAction "auto_ban" }}
     http-request set-var(txn.blocked_by) str(aaWAF-CC-Shield-AutoBan) if is_cc_flooding !is_whitelisted !has_waf_clearance !is_waf_challenge
-    http-request deny deny_status 403 hdr "X-Blocked-By" "aaWAF-CC-Shield-AutoBan" if is_cc_flooding !is_whitelisted !has_waf_clearance !is_waf_challenge
+    http-request deny deny_status 403 default-errorfiles hdr "X-Blocked-By" "aaWAF-CC-Shield-AutoBan" if is_cc_flooding !is_whitelisted !has_waf_clearance !is_waf_challenge
 {{- else }}
     # Default Action: Challenge Mode (Redirect to /waf-challenge)
     http-request set-var(txn.blocked_by) str(aaWAF-CC-Challenge) if is_cc_flooding !is_whitelisted !has_waf_clearance !is_waf_challenge
@@ -143,6 +156,9 @@ frontend default
     http-request send-spoe-group coraza coraza-req if !is_whitelisted
 {{- end }}
 
+    # SPOA Fail-Open Resilience Telemetry & SLA Tracking
+    http-request set-header X-WAF-Failover "Bypass-SPOA-Unreachable" if { var(txn.coraza.error) -m found }
+
 {{- if .HasDetectionSites }}
 
     # Sites with WAF Detection (Monitor Only) mode — inspect & log, but bypass 403 blocking
@@ -160,8 +176,8 @@ frontend default
     http-request set-header X-WAF-Mode "Detection-Only" if is_waf_detection_mode
     http-request set-header X-WAF-Threat-Detected "True" if is_waf_detection_mode { var(txn.coraza.action) -m str deny }
 {{- end }}
-    http-request deny deny_status 403 hdr "X-Blocked-By" "Coraza-WAF-Shield" if { var(txn.coraza.action) -m str deny }{{ if .HasDetectionSites }} !is_waf_detection_mode{{ end }}{{ if .HasBypassSites }} !is_waf_bypass_mode{{ end }}
-    http-response deny deny_status 403 hdr "X-Blocked-By" "Coraza-WAF-Shield" if { var(txn.coraza.action) -m str deny }{{ if .HasDetectionSites }} !{ var(txn.is_waf_detection) -m bool }{{ end }}{{ if .HasBypassSites }} !{ var(txn.is_waf_bypass) -m bool }{{ end }}
+    http-request deny deny_status 403 default-errorfiles hdr "X-Blocked-By" "Coraza-WAF-Shield" if { var(txn.coraza.action) -m str deny }{{ if .HasDetectionSites }} !is_waf_detection_mode{{ end }}{{ if .HasBypassSites }} !is_waf_bypass_mode{{ end }}
+    http-response deny deny_status 403 default-errorfiles hdr "X-Blocked-By" "Coraza-WAF-Shield" if { var(txn.coraza.action) -m str deny }{{ if .HasDetectionSites }} !{ var(txn.is_waf_detection) -m bool }{{ end }}{{ if .HasBypassSites }} !{ var(txn.is_waf_bypass) -m bool }{{ end }}
     http-request silent-drop if { var(txn.coraza.action) -m str drop }{{ if .HasDetectionSites }} !is_waf_detection_mode{{ end }}{{ if .HasBypassSites }} !is_waf_bypass_mode{{ end }}
     http-response silent-drop if { var(txn.coraza.action) -m str drop }{{ if .HasDetectionSites }} !{ var(txn.is_waf_detection) -m bool }{{ end }}{{ if .HasBypassSites }} !{ var(txn.is_waf_bypass) -m bool }{{ end }}
 
@@ -175,9 +191,6 @@ frontend default
     acl host_site_{{ .ID }} hdr_beg(host) -i {{ .Domain }}
 {{- if and .SSLEnabled .SSLForceRedirect }}
     http-request redirect scheme https code 301 if host_site_{{ .ID }} !{ ssl_fc }
-{{- end }}
-{{- if and .SSLEnabled .SSLHsts }}
-    http-response set-header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" if host_site_{{ .ID }} { ssl_fc }
 {{- end }}
     use_backend backend_site_{{ .ID }} if host_site_{{ .ID }}
 {{ end }}
@@ -197,6 +210,18 @@ backend backend_waf_internal
 # Backend: {{ .Name }} ({{ .Domain }}) → {{ .UpstreamTarget }}
 backend backend_site_{{ .ID }}
     mode http
+{{- if and .SSLEnabled .SSLHsts }}
+    http-response set-header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" if { ssl_fc }
+{{- end }}
+{{- if gt .RateLimitRPM 0 }}
+    # Per-site Rate Limiting: max {{ .RateLimitRPM }} req/min per IP
+    stick-table type ip size 50k expire 1m store http_req_rate(1m)
+    http-request track-sc1 src
+    http-request return status 429 errorfile /usr/local/etc/haproxy/errors/429.http hdr "Retry-After" "60" hdr "X-Blocked-By" "aaWAF-Site-RateLimit" if { sc1_http_req_rate gt {{ .RateLimitRPM }} }
+{{- end }}
+{{- if and .HealthCheckPath (ne .HealthCheckPath "/") }}
+    option httpchk GET {{ .HealthCheckPath }}
+{{- end }}
     server origin_{{ .ID }} {{ .UpstreamTarget }} check inter 5s fall 3 rise 2
 {{- end }}
 
@@ -220,6 +245,7 @@ listen stats
     stats enable
     stats uri /
     stats refresh 5s
+    stats auth admin:aaWAF_Stats_Secret_2026!
 `
 
 // templateData holds all data passed to the HAProxy config template
@@ -254,7 +280,8 @@ func SyncSitesToHAProxy() error {
 	rows, err := database.DB.Query(`
 		SELECT id, name, domain, upstream_target, port, ssl_enabled,
 		       COALESCE(ssl_force_redirect, 1), COALESCE(ssl_hsts, 1),
-		       waf_mode, status
+		       waf_mode, status,
+		       COALESCE(rate_limit_rpm, 0), COALESCE(health_check_path, '/')
 		FROM protected_sites
 		WHERE status = 'active'
 		ORDER BY id ASC
@@ -271,7 +298,7 @@ func SyncSitesToHAProxy() error {
 	for rows.Next() {
 		var s ProtectedSiteForSync
 		var sslInt, sslForceInt, sslHstsInt int
-		if err := rows.Scan(&s.ID, &s.Name, &s.Domain, &s.UpstreamTarget, &s.Port, &sslInt, &sslForceInt, &sslHstsInt, &s.WAFMode, &s.Status); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Domain, &s.UpstreamTarget, &s.Port, &sslInt, &sslForceInt, &sslHstsInt, &s.WAFMode, &s.Status, &s.RateLimitRPM, &s.HealthCheckPath); err != nil {
 			log.Printf("[Sites Sync] Warning: failed to scan site row: %v", err)
 			continue
 		}

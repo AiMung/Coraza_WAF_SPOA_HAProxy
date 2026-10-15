@@ -332,6 +332,9 @@ func processAuditLog(auditLog CorazaAuditLog, isLive bool) bool {
 
 		// Send Telegram alert
 		SendAttackAlert(attackRecord)
+
+		// Forward to Enterprise SIEM/SOC
+		ForwardAttackLogToSIEM(attackRecord)
 	}
 
 	return true

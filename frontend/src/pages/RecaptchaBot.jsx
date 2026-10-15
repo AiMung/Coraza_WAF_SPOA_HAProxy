@@ -7,7 +7,7 @@ export default function RecaptchaBot() {
   const [toast, setToast] = useState(null);
   const [sites, setSites] = useState([]);
 
-  // Bot Defense State (No blocking preloader - instant UI)
+  // Bot Defense State
   const [config, setConfig] = useState({
     cc_enabled: true,
     cc_threshold: 50,
@@ -21,8 +21,6 @@ export default function RecaptchaBot() {
     target_site_ids: [],
   });
 
-  const [simPoWProgress, setSimPoWProgress] = useState(0);
-  const [simRunning, setSimRunning] = useState(false);
   const [ccSimRunning, setCcSimRunning] = useState(false);
   const [ccSimLogs, setCcSimLogs] = useState([]);
 
@@ -63,24 +61,6 @@ export default function RecaptchaBot() {
     setConfig((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleToggleSite = (siteId) => {
-    setConfig((prev) => {
-      const current = prev.target_site_ids || [];
-      const exists = current.includes(siteId);
-      const updated = exists ? current.filter((id) => id !== siteId) : [...current, siteId];
-      return { ...prev, target_site_ids: updated };
-    });
-  };
-
-  const handleSelectAllSites = () => {
-    const allIds = sites.map((s) => s.id);
-    setConfig((prev) => ({ ...prev, target_site_ids: allIds }));
-  };
-
-  const handleClearSites = () => {
-    setConfig((prev) => ({ ...prev, target_site_ids: [] }));
-  };
-
   const applyPreset = (presetName) => {
     if (presetName === 'standard') {
       setConfig((prev) => ({
@@ -92,28 +72,7 @@ export default function RecaptchaBot() {
         block_scanners: true,
         pass_ttl_minutes: 120,
       }));
-      showToast('Đã áp dụng mẫu: Cân Bằng Tiêu Chuẩn (Turnstile + 60 req/10s)');
-    } else if (presetName === 'ecommerce') {
-      setConfig((prev) => ({
-        ...prev,
-        cc_enabled: true,
-        cc_threshold: 30,
-        cc_action: 'challenge',
-        challenge_mode: 'turnstile',
-        block_scanners: true,
-        pass_ttl_minutes: 30,
-      }));
-      showToast('Đã áp dụng mẫu: E-Commerce Chống Vét Hàng (30 req/10s)');
-    } else if (presetName === 'api') {
-      setConfig((prev) => ({
-        ...prev,
-        cc_enabled: true,
-        cc_threshold: 150,
-        cc_action: 'block_429',
-        block_scanners: true,
-        pass_ttl_minutes: 60,
-      }));
-      showToast('Đã áp dụng mẫu: Cổng Dịch Vụ API (Rate Limit 429 Không Thử Thách HTML)');
+      showToast('Đã kích hoạt: Cân Bằng Tiêu Chuẩn (Turnstile + 60 req/10s)');
     } else if (presetName === 'under_attack') {
       setConfig((prev) => ({
         ...prev,
@@ -124,7 +83,28 @@ export default function RecaptchaBot() {
         block_scanners: true,
         pass_ttl_minutes: 15,
       }));
-      showToast('Đã kích hoạt: Khẩn Cấp Dưới Tấn Công (Under Attack Mode)', 'err');
+      showToast('⚡ ĐÃ BẬT CHẾ ĐỘ KHẨN CẤP: Dưới Bão Tấn Công (Under Attack Mode - 15 req/10s)!', 'err');
+    } else if (presetName === 'ecommerce') {
+      setConfig((prev) => ({
+        ...prev,
+        cc_enabled: true,
+        cc_threshold: 30,
+        cc_action: 'challenge',
+        challenge_mode: 'turnstile',
+        block_scanners: true,
+        pass_ttl_minutes: 30,
+      }));
+      showToast('Đã kích hoạt: E-Commerce Chống Vét Giỏ Hàng (30 req/10s)');
+    } else if (presetName === 'api') {
+      setConfig((prev) => ({
+        ...prev,
+        cc_enabled: true,
+        cc_threshold: 150,
+        cc_action: 'block_429',
+        block_scanners: true,
+        pass_ttl_minutes: 60,
+      }));
+      showToast('Đã kích hoạt: Cổng API Backend (Rate Limit 429 Không Challenge HTML)');
     }
   };
 
@@ -143,22 +123,6 @@ export default function RecaptchaBot() {
 
   const handlePreviewChallenge = () => {
     window.open('/waf-challenge?return_url=/', '_blank');
-  };
-
-  const runSimulation = () => {
-    if (simRunning) return;
-    setSimRunning(true);
-    setSimPoWProgress(0);
-    const interval = setInterval(() => {
-      setSimPoWProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setSimRunning(false);
-          return 100;
-        }
-        return prev + Math.floor(Math.random() * 20) + 15;
-      });
-    }, 140);
   };
 
   const runCCFloodTest = async () => {
@@ -200,72 +164,69 @@ export default function RecaptchaBot() {
     }
   };
 
-  const targetedCount = config.target_scope === 'all' ? sites.length : (config.target_site_ids || []).length;
-
   return (
-    <div className="aawaf-dashboard-page" style={{ padding: '0 0 24px 0', color: '#0f172a' }}>
+    <div style={{ animation: 'fadeInPanel 0.2s ease', color: '#0f172a' }}>
       {/* Toast Alert */}
       {toast && (
         <div
           style={{
             position: 'fixed',
-            top: '20px',
+            bottom: '24px',
             right: '24px',
             zIndex: 9999,
             padding: '12px 20px',
-            borderRadius: '10px',
-            background: toast.kind === 'err' ? '#ef4444' : '#10b981',
-            color: '#ffffff',
-            fontWeight: 600,
-            fontSize: '13.5px',
-            boxShadow: '0 10px 25px -5px rgba(0,0,0,0.3)',
+            borderRadius: '8px',
+            background: toast.kind === 'err' ? '#dc2626' : '#059669',
+            color: '#fff',
+            boxShadow: '0 10px 25px -5px rgba(0,0,0,0.2)',
             display: 'flex',
             alignItems: 'center',
             gap: '10px',
+            fontSize: '13px',
+            fontWeight: 600,
           }}
         >
           <i className={toast.kind === 'err' ? 'fa-solid fa-circle-exclamation' : 'fa-solid fa-circle-check'} />
-          {toast.message}
+          <span>{toast.message}</span>
         </div>
       )}
 
-      {/* 1. Header Banner */}
+      {/* Top Banner with Save Button */}
       <div
-        className="dashboard-card"
         style={{
-          padding: '18px 24px',
-          marginBottom: '16px',
           background: 'linear-gradient(135deg, #0b1329 0%, #0f172a 100%)',
+          borderRadius: '12px',
+          padding: '18px 24px',
           color: '#ffffff',
-          borderRadius: '14px',
-          border: '1px solid rgba(139, 92, 246, 0.25)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '12px',
+          gap: '14px',
+          marginBottom: '16px',
+          border: '1px solid rgba(139, 92, 246, 0.2)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div
             style={{
-              width: '46px',
-              height: '46px',
-              borderRadius: '12px',
+              width: '44px',
+              height: '44px',
+              borderRadius: '10px',
               background: 'rgba(139, 92, 246, 0.2)',
               border: '1px solid #8b5cf6',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '22px',
+              fontSize: '20px',
               color: '#c084fc',
             }}
           >
-            <i className="fa-solid fa-robot"></i>
+            <i className="fa-solid fa-shield-virus"></i>
           </div>
           <div>
             <h2 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
-              Chống Tấn Công CC & Bot Thông Minh (Smart Anti-Bot & CC Shield)
+              Lá Chắn Chống CC Attack & Bot Thông Minh (Anti-Bot & CC Shield)
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: '#94a3b8' }}>
               HAProxy Stick-Table Rate Limiting kết hợp Thử Thách Trình Duyệt Cloudflare Turnstile & Proof-of-Work
@@ -291,9 +252,8 @@ export default function RecaptchaBot() {
               alignItems: 'center',
               gap: '6px',
             }}
-            title="Mở tab mới để thử nghiệm trang thử thách xác nhận người dùng thật"
           >
-            <i className="fa-solid fa-up-right-from-square"></i> Mở Thử Thách /waf-challenge
+            <i className="fa-solid fa-arrow-up-right-from-square"></i> Xem Thử Thách
           </button>
 
           <button
@@ -317,84 +277,118 @@ export default function RecaptchaBot() {
             }}
           >
             <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
-            {saving ? 'Đang lưu...' : 'Lưu & Kích Hoạt'}
+            <span>{saving ? 'Đang lưu...' : 'Lưu Cấu Hình'}</span>
           </button>
         </div>
       </div>
 
-      {/* 2. Top KPI Metrics Strip (Enterprise Standard) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '14px',
-          marginBottom: '18px',
-        }}
-      >
-        {/* KPI 1 */}
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px 18px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>CHỐNG CC FLOOD</span>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: config.cc_enabled ? '#10b981' : '#ef4444' }}></span>
-          </div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: config.cc_enabled ? '#15803d' : '#dc2626', marginTop: '6px' }}>
-            {config.cc_enabled ? 'ĐANG BẬT' : 'ĐÃ TẮT'}
-          </div>
-          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-            Ngưỡng: <b>{config.cc_threshold} req / 10s</b>
-          </div>
+      {/* 1-CLICK PRESETS STRIP (Cloudflare Under Attack Style) */}
+      <div style={{ marginBottom: '16px' }}>
+        <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.5px' }}>
+          CHỌN NHANH CHẾ ĐỘ BẢO VỆ 1-CLICK (QUICK PROFILES)
         </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+          {/* Preset 1: Standard */}
+          <button
+            type="button"
+            onClick={() => applyPreset('standard')}
+            style={{
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: config.cc_threshold === 60 ? '2px solid #0284c7' : '1px solid #e2e8f0',
+              background: config.cc_threshold === 60 ? '#f0f9ff' : '#ffffff',
+              textAlign: 'left',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '13px', color: '#0284c7' }}>
+              <i className="fa-solid fa-shield-halved"></i>
+              <span>Chuẩn Khuyên Dùng</span>
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+              60 req/10s · Turnstile · Cho web thường
+            </div>
+          </button>
 
-        {/* KPI 2 */}
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px 18px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>THỬ THÁCH TRÌNH DUYỆT</span>
-            <i className="fa-solid fa-shield-halved" style={{ color: '#3b82f6', fontSize: '14px' }}></i>
-          </div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#1d4ed8', marginTop: '6px' }}>
-            {config.challenge_mode === 'turnstile' ? 'Cloudflare Turnstile' : 'Proof-of-Work (PoW)'}
-          </div>
-          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-            {config.challenge_mode === 'turnstile' ? 'Hộp kiểm "Verify human" 1-Click' : 'Giải mã toán học tự động 1.2s'}
-          </div>
-        </div>
+          {/* Preset 2: Under Attack Mode */}
+          <button
+            type="button"
+            onClick={() => applyPreset('under_attack')}
+            style={{
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: config.cc_threshold === 15 ? '2px solid #dc2626' : '1px solid #fed7aa',
+              background: config.cc_threshold === 15 ? '#fef2f2' : '#fffbeb',
+              textAlign: 'left',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '13px', color: '#dc2626' }}>
+              <i className="fa-solid fa-fire"></i>
+              <span>Under Attack Mode</span>
+            </div>
+            <div style={{ fontSize: '11px', color: '#b45309', marginTop: '4px' }}>
+              15 req/10s · Khẩn cấp khi bị ddos
+            </div>
+          </button>
 
-        {/* KPI 3 */}
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px 18px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>PHẠM VI BẢO VỆ</span>
-            <i className="fa-solid fa-globe" style={{ color: '#0284c7', fontSize: '14px' }}></i>
-          </div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#0284c7', marginTop: '6px' }}>
-            {config.target_scope === 'all' ? `Tất Cả (${sites.length} VHost)` : `${targetedCount} Website`}
-          </div>
-          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-            Hành động: <b>{config.cc_action === 'challenge' ? 'Thử Thách 302' : config.cc_action === 'block_429' ? 'Chặn 429' : 'Auto-Ban'}</b>
-          </div>
-        </div>
+          {/* Preset 3: E-Commerce */}
+          <button
+            type="button"
+            onClick={() => applyPreset('ecommerce')}
+            style={{
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: config.cc_threshold === 30 ? '2px solid #7c3aed' : '1px solid #e2e8f0',
+              background: config.cc_threshold === 30 ? '#f5f3ff' : '#ffffff',
+              textAlign: 'left',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '13px', color: '#7c3aed' }}>
+              <i className="fa-solid fa-cart-shopping"></i>
+              <span>Shop / E-Commerce</span>
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+              30 req/10s · Chống tool vét hàng
+            </div>
+          </button>
 
-        {/* KPI 4 */}
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px 18px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>COOKIE PASS TTL</span>
-            <i className="fa-solid fa-cookie-bite" style={{ color: '#d97706', fontSize: '14px' }}></i>
-          </div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#b45309', marginTop: '6px' }}>
-            {config.pass_ttl_minutes} Phút
-          </div>
-          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-            Miễn hỏi lại sau khi vượt qua thử thách
-          </div>
+          {/* Preset 4: API Gateway */}
+          <button
+            type="button"
+            onClick={() => applyPreset('api')}
+            style={{
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: config.cc_threshold === 150 ? '2px solid #059669' : '1px solid #e2e8f0',
+              background: config.cc_threshold === 150 ? '#ecfdf5' : '#ffffff',
+              textAlign: 'left',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '13px', color: '#059669' }}>
+              <i className="fa-solid fa-code"></i>
+              <span>Cổng Dịch Vụ API</span>
+            </div>
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+              150 req/10s · Chặn 429 không html
+            </div>
+          </button>
         </div>
       </div>
 
-      {/* 3. Sub-Tabs Pill Navigation */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '18px', background: '#f1f5f9', padding: '4px', borderRadius: '10px', width: 'fit-content' }}>
+      {/* Navigation Pills */}
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', background: '#f1f5f9', padding: '4px', borderRadius: '10px', width: 'fit-content' }}>
         <button
           type="button"
           onClick={() => setActiveSubTab('config')}
           style={{
-            padding: '8px 18px',
+            padding: '7px 16px',
             borderRadius: '8px',
             border: 'none',
             background: activeSubTab === 'config' ? '#ffffff' : 'transparent',
@@ -405,19 +399,18 @@ export default function RecaptchaBot() {
             boxShadow: activeSubTab === 'config' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            transition: 'all 0.15s ease',
+            gap: '6px',
           }}
         >
-          <i className="fa-solid fa-sliders" style={{ color: activeSubTab === 'config' ? '#3b82f6' : '#94a3b8' }}></i>
-          <span>Cấu Hình Chống CC & Thử Thách</span>
+          <i className="fa-solid fa-sliders" style={{ color: activeSubTab === 'config' ? '#0284c7' : '#94a3b8' }}></i>
+          <span>Cấu Hình Lá Chắn CC</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('test')}
           style={{
-            padding: '8px 18px',
+            padding: '7px 16px',
             borderRadius: '8px',
             border: 'none',
             background: activeSubTab === 'test' ? '#ffffff' : 'transparent',
@@ -428,19 +421,18 @@ export default function RecaptchaBot() {
             boxShadow: activeSubTab === 'test' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            transition: 'all 0.15s ease',
+            gap: '6px',
           }}
         >
           <i className="fa-solid fa-vial-circle-check" style={{ color: activeSubTab === 'test' ? '#10b981' : '#94a3b8' }}></i>
-          <span>Trình Diễn & Kiểm Thử Burst (Live Demo)</span>
+          <span>Thử Nghiệm Tấn Công (Live Test)</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('faq')}
           style={{
-            padding: '8px 18px',
+            padding: '7px 16px',
             borderRadius: '8px',
             border: 'none',
             background: activeSubTab === 'faq' ? '#ffffff' : 'transparent',
@@ -451,493 +443,407 @@ export default function RecaptchaBot() {
             boxShadow: activeSubTab === 'faq' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            transition: 'all 0.15s ease',
+            gap: '6px',
           }}
         >
           <i className="fa-solid fa-book-open" style={{ color: activeSubTab === 'faq' ? '#8b5cf6' : '#94a3b8' }}></i>
-          <span>Kiến Trúc & Giải Thích Hoạt Động</span>
+          <span>Cách Hoạt Động & FAQ</span>
         </button>
       </div>
 
-      {/* 4. Sub-Tab Content */}
-
-      {/* TAB 1: CẤU HÌNH CHỐNG CC & THỬ THÁCH */}
+      {/* SUB-TAB 1: CẤU HÌNH GỌN GÀNG, KHÔNG RỐI RẮM */}
       {activeSubTab === 'config' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: '18px' }}>
-          {/* Cột trái: Cấu hình lõi */}
-          <div className="dashboard-card" style={{ padding: '20px', background: '#ffffff', borderRadius: '12px' }}>
-            <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <i className="fa-solid fa-shield-halved" style={{ color: '#3b82f6' }}></i>
-              Tham Số Chống CC & Thử Thách Trình Duyệt
-            </h3>
-
-            {/* Bật/Tắt CC */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
-              <div>
-                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>Kích Hoạt Chống Tấn Công CC (HTTP Flood Shield)</div>
-                <div style={{ fontSize: '11.5px', color: '#64748b' }}>Đo lường tần suất request từ mỗi client IP qua HAProxy stick-table 10 giây</div>
+        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '20px 24px', border: '1px solid #e2e8f0' }}>
+          {/* Main Master Switch */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '16px 20px',
+              borderRadius: '10px',
+              background: config.cc_enabled ? '#f0fdf4' : '#f8fafc',
+              border: config.cc_enabled ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+              marginBottom: '20px',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: '14.5px', fontWeight: 800, color: config.cc_enabled ? '#15803d' : '#1e293b' }}>
+                BẬT LÁ CHẮN CHỐNG CC ATTACK & FLOOD SHIELD
               </div>
-              <label className="switch-green" style={{ margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={config.cc_enabled}
-                  onChange={(e) => handleChange('cc_enabled', e.target.checked)}
-                />
-                <span className="slider round"></span>
+              <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '2px' }}>
+                Tự động đếm tần suất truy cập từng client IP qua HAProxy stick-table 10 giây để chặn tool flood.
+              </div>
+            </div>
+            <label className="switch-green" style={{ margin: 0 }}>
+              <input
+                type="checkbox"
+                checked={config.cc_enabled}
+                onChange={(e) => handleChange('cc_enabled', e.target.checked)}
+              />
+              <span className="slider round"></span>
+            </label>
+          </div>
+
+          {/* Grid Settings: 3 Ô Chính */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px', marginBottom: '20px' }}>
+            {/* Setting 1: Threshold */}
+            <div style={{ padding: '16px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
+                Ngưỡng Kích Hoạt (Requests / 10 giây)
               </label>
-            </div>
-
-            {/* Ngưỡng & Hành động */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                  Ngưỡng Kích Hoạt (Requests / 10s)
-                </label>
-                <input
-                  type="number"
-                  min="5"
-                  max="1000"
-                  value={config.cc_threshold}
-                  onChange={(e) => handleChange('cc_threshold', parseInt(e.target.value) || 50)}
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: 600 }}
-                />
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>Khuyên dùng: 30 - 60 req/10s</div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                  Hành Động Khi Vượt Ngưỡng
-                </label>
-                <select
-                  value={config.cc_action}
-                  onChange={(e) => handleChange('cc_action', e.target.value)}
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: 600, background: '#ffffff' }}
-                >
-                  <option value="challenge">🛡️ Thử Thách Trình Duyệt (/waf-challenge)</option>
-                  <option value="block_429">⛔ Chặn Trực Tiếp (HTTP 429 Too Many Requests)</option>
-                  <option value="auto_ban">🚫 Cấm IP Luôn Vào Blacklist</option>
-                </select>
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>Thử thách để không chặn nhầm người dùng thật</div>
+              <input
+                type="number"
+                min="5"
+                max="1000"
+                value={config.cc_threshold}
+                onChange={(e) => handleChange('cc_threshold', parseInt(e.target.value) || 50)}
+                style={{
+                  width: '100%',
+                  height: '38px',
+                  padding: '0 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  background: '#ffffff',
+                }}
+              />
+              <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px' }}>
+                Nếu 1 IP gửi vượt quá số req này trong 10 giây sẽ bị áp dụng hành động bảo vệ bên dưới.
               </div>
             </div>
 
-            {/* Phương Thức Thử Thách */}
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '8px' }}>
-                Phương Thức Thử Thách Trình Duyệt (Challenge Engine)
+            {/* Setting 2: Action */}
+            <div style={{ padding: '16px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
+                Hành Động Khi Vượt Ngưỡng
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-                <div
-                  onClick={() => handleChange('challenge_mode', 'turnstile')}
-                  style={{
-                    padding: '12px',
-                    borderRadius: '8px',
-                    border: config.challenge_mode === 'turnstile' ? '2px solid #3b82f6' : '1px solid #cbd5e1',
-                    background: config.challenge_mode === 'turnstile' ? '#eff6ff' : '#ffffff',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, fontSize: '13px', color: '#0f172a' }}>
-                    🌐 Cloudflare Turnstile (Khuyên Dùng)
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-                    Hộp kiểm "Xác nhận bạn là con người" chuẩn Cloudflare (Tương tác 1-Click).
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => handleChange('challenge_mode', 'autonomous_js')}
-                  style={{
-                    padding: '12px',
-                    borderRadius: '8px',
-                    border: config.challenge_mode === 'autonomous_js' ? '2px solid #10b981' : '1px solid #cbd5e1',
-                    background: config.challenge_mode === 'autonomous_js' ? '#f0fdf4' : '#ffffff',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, fontSize: '13px', color: '#0f172a' }}>
-                    ⚡ Proof-of-Work Tự Động (PoW)
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
-                    Tự động tính toán hash SHA-256 ngầm trong 1.2s không cần click chuột.
-                  </div>
-                </div>
+              <select
+                value={config.cc_action}
+                onChange={(e) => handleChange('cc_action', e.target.value)}
+                style={{
+                  width: '100%',
+                  height: '38px',
+                  padding: '0 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  background: '#ffffff',
+                }}
+              >
+                <option value="challenge">🛡️ Thử Thách Trình Duyệt (/waf-challenge)</option>
+                <option value="block_429">⛔ Chặn Luôn (HTTP 429 Too Many Requests)</option>
+                <option value="auto_ban">🚫 Cấm IP Vào Danh Sách Đen (Blacklist)</option>
+              </select>
+              <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px' }}>
+                Khuyên dùng: "Thử Thách Trình Duyệt" để không bao giờ chặn nhầm khách hàng thật.
               </div>
-
-              {/* Turnstile Details & Live Preview */}
-              {config.challenge_mode === 'turnstile' && (
-                <div style={{ marginTop: '14px', padding: '14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #bfdbfe' }}>
-                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e40af', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <i className="fa-solid fa-circle-info" style={{ color: '#3b82f6' }}></i>
-                    Cấu Hình Cloudflare Turnstile (Sandbox Tích Hợp Sẵn Hoặc Nhập Key Thật)
-                  </div>
-                  <p style={{ fontSize: '11.5px', color: '#64748b', marginBottom: '10px', lineHeight: 1.5 }}>
-                    Hệ thống đã tích hợp sẵn <b>Interactive Turnstile Engine</b> hoạt động offline không phụ thuộc internet. Để trống để sử dụng Sandbox hoặc điền key từ Cloudflare:
-                  </p>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
-                        Site Key (Tùy chọn)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Để trống dùng Sandbox tích hợp"
-                        value={config.turnstile_site_key || ''}
-                        onChange={(e) => handleChange('turnstile_site_key', e.target.value)}
-                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
-                        Secret Key (Tùy chọn)
-                      </label>
-                      <input
-                        type="password"
-                        placeholder="Để trống dùng Sandbox tích hợp"
-                        value={config.turnstile_secret_key || ''}
-                        onChange={(e) => handleChange('turnstile_secret_key', e.target.value)}
-                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Widget Preview */}
-                  <div
-                    onClick={handlePreviewChallenge}
-                    style={{
-                      background: '#111827',
-                      border: '1px solid #374151',
-                      borderRadius: '8px',
-                      padding: '10px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      cursor: 'pointer',
-                      maxWidth: '340px',
-                    }}
-                    title="Bấm để mở trang thử thách trực tiếp"
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <div style={{ width: '22px', height: '22px', borderRadius: '4px', border: '2px solid #3b82f6', background: '#1f2937', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <i className="fa-solid fa-check" style={{ color: '#10b981', fontSize: '12px' }}></i>
-                      </div>
-                      <div style={{ fontSize: '12px', fontWeight: 600, color: '#f1f5f9' }}>
-                        Xác nhận bạn là con người
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '11px', fontWeight: 700, color: '#f97316' }}>Cloudflare</div>
-                      <div style={{ fontSize: '9px', color: '#64748b' }}>Turnstile</div>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Block Scanners & Pass TTL */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                <div>
-                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>Chặn Scanner Shield</div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>Chặn sqlmap, nikto, acunetix</div>
-                </div>
-                <label className="switch-green" style={{ margin: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={config.block_scanners}
-                    onChange={(e) => handleChange('block_scanners', e.target.checked)}
-                  />
-                  <span className="slider round"></span>
-                </label>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                  Thời Hạn Cookie Pass (Phút)
-                </label>
-                <input
-                  type="number"
-                  min="5"
-                  max="1440"
-                  value={config.pass_ttl_minutes}
-                  onChange={(e) => handleChange('pass_ttl_minutes', parseInt(e.target.value) || 120)}
-                  style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: 600 }}
-                />
+            {/* Setting 3: Cookie TTL */}
+            <div style={{ padding: '16px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
+                Thời Gian Miễn Hỏi Lại (Cookie Pass TTL)
+              </label>
+              <select
+                value={config.pass_ttl_minutes}
+                onChange={(e) => handleChange('pass_ttl_minutes', parseInt(e.target.value) || 120)}
+                style={{
+                  width: '100%',
+                  height: '38px',
+                  padding: '0 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  background: '#ffffff',
+                }}
+              >
+                <option value="15">15 phút (An ninh cao)</option>
+                <option value="30">30 phút</option>
+                <option value="60">60 phút (1 giờ)</option>
+                <option value="120">120 phút (2 giờ - Khuyên dùng)</option>
+                <option value="360">360 phút (6 giờ)</option>
+                <option value="1440">1 ngày (24 giờ)</option>
+              </select>
+              <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px' }}>
+                Sau khi người dùng vượt qua thử thách, họ sẽ không bị hỏi lại trong khoảng thời gian này.
               </div>
             </div>
           </div>
 
-          {/* Cột phải: Phạm vi áp dụng & Mẫu cài đặt nhanh */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            {/* Presets */}
-            <div className="dashboard-card" style={{ padding: '18px', background: '#ffffff', borderRadius: '12px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <i className="fa-solid fa-wand-magic-sparkles" style={{ color: '#8b5cf6' }}></i>
-                Mẫu Cấu Hình Nhanh (Security Presets)
-              </h3>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('standard')}
-                  style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: '11.5px', fontWeight: 700, color: '#334155', cursor: 'pointer', textAlign: 'left' }}
-                >
-                  🛡️ Tiêu Chuẩn (60 req)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('ecommerce')}
-                  style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: '11.5px', fontWeight: 700, color: '#334155', cursor: 'pointer', textAlign: 'left' }}
-                >
-                  🛒 E-Commerce (30 req)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('api')}
-                  style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: '11.5px', fontWeight: 700, color: '#334155', cursor: 'pointer', textAlign: 'left' }}
-                >
-                  🔌 API Gateway (150 req)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('under_attack')}
-                  style={{ padding: '8px 10px', borderRadius: '1px solid #fecaca', background: '#fef2f2', fontSize: '11.5px', fontWeight: 700, color: '#dc2626', cursor: 'pointer', textAlign: 'left' }}
-                >
-                  🚨 Dưới Tấn Công (15 req)
-                </button>
-              </div>
-            </div>
-
-            {/* Scope */}
-            <div className="dashboard-card" style={{ padding: '18px', background: '#ffffff', borderRadius: '12px', flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <i className="fa-solid fa-globe" style={{ color: '#0284c7' }}></i>
-                  Phạm Vi Website Áp Dụng
-                </h3>
-                <span style={{ fontSize: '11px', background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
-                  {targetedCount} / {sites.length} Website
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                <button
-                  type="button"
-                  onClick={() => handleChange('target_scope', 'all')}
-                  style={{
-                    flex: 1,
-                    padding: '8px',
-                    borderRadius: '6px',
-                    border: config.target_scope === 'all' ? '2px solid #10b981' : '1px solid #cbd5e1',
-                    background: config.target_scope === 'all' ? '#f0fdf4' : '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '12px',
-                    color: config.target_scope === 'all' ? '#15803d' : '#475569',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Toàn Bộ Website ({sites.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChange('target_scope', 'custom')}
-                  style={{
-                    flex: 1,
-                    padding: '8px',
-                    borderRadius: '6px',
-                    border: config.target_scope === 'custom' ? '2px solid #3b82f6' : '1px solid #cbd5e1',
-                    background: config.target_scope === 'custom' ? '#eff6ff' : '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '12px',
-                    color: config.target_scope === 'custom' ? '#1d4ed8' : '#475569',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Website Chỉ Định
-                </button>
-              </div>
-
-              {config.target_scope === 'custom' && (
-                <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px', maxHeight: '180px', overflowY: 'auto' }}>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginBottom: '6px' }}>
-                    <button type="button" onClick={handleSelectAllSites} style={{ fontSize: '10.5px', color: '#0284c7', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Chọn tất cả</button>
-                    <button type="button" onClick={handleClearSites} style={{ fontSize: '10.5px', color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Bỏ chọn</button>
-                  </div>
-                  {sites.map((s) => {
-                    const isChecked = (config.target_site_ids || []).includes(s.id);
-                    return (
-                      <label key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px', borderRadius: '6px', background: isChecked ? '#f0fdf4' : '#ffffff', marginBottom: '4px', cursor: 'pointer', fontSize: '11.5px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <input type="checkbox" checked={isChecked} onChange={() => handleToggleSite(s.id)} />
-                          <span style={{ fontWeight: 600, color: '#0f172a' }}>{s.domain}</span>
-                        </div>
-                        <span style={{ fontSize: '10px', padding: '2px 6px', borderRadius: '4px', background: '#e2e8f0', color: '#475569' }}>{s.waf_mode || 'prevention'}</span>
-                      </label>
-                    );
-                  })}
+          {/* Setting 4: Challenge Engine Selection */}
+          <div style={{ padding: '16px 20px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+            <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 700, color: '#1e293b', marginBottom: '10px' }}>
+              Kiểu Thử Thách Trình Duyệt (Challenge Engine)
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
+              <div
+                onClick={() => handleChange('challenge_mode', 'turnstile')}
+                style={{
+                  padding: '14px',
+                  borderRadius: '8px',
+                  border: config.challenge_mode === 'turnstile' ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                  background: config.challenge_mode === 'turnstile' ? '#f0f9ff' : '#ffffff',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: '13px', color: '#0284c7' }}>
+                  🌐 Cloudflare Turnstile (Khuyên Dùng)
                 </div>
-              )}
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+                  Hộp kiểm "Xác nhận bạn là con người" chuẩn quốc tế (1-Click cực nhẹ, không cần gõ capcha).
+                </div>
+              </div>
+
+              <div
+                onClick={() => handleChange('challenge_mode', 'autonomous_js')}
+                style={{
+                  padding: '14px',
+                  borderRadius: '8px',
+                  border: config.challenge_mode === 'autonomous_js' ? '2px solid #10b981' : '1px solid #cbd5e1',
+                  background: config.challenge_mode === 'autonomous_js' ? '#f0fdf4' : '#ffffff',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: '13px', color: '#10b981' }}>
+                  ⚡ Proof-of-Work Tự Động (PoW Sandbox)
+                </div>
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+                  Trình duyệt tự giải toán SHA-256 ngầm trong 1.2s không cần người dùng thao tác chuột.
+                </div>
+              </div>
             </div>
+
+            {/* Turnstile Key Inputs (Optional) */}
+            {config.challenge_mode === 'turnstile' && (
+              <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '8px' }}>
+                  <i className="fa-solid fa-circle-check" style={{ color: '#10b981', marginRight: '6px' }}></i>
+                  Hệ thống đã tích hợp sẵn <strong>Sandbox Turnstile Offline</strong>. Bạn có thể để trống hoặc nhập key thật từ Cloudflare Dash:
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
+                      Site Key (Tùy chọn)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Để trống dùng Sandbox có sẵn"
+                      value={config.turnstile_site_key || ''}
+                      onChange={(e) => handleChange('turnstile_site_key', e.target.value)}
+                      style={{ width: '100%', height: '34px', padding: '0 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
+                      Secret Key (Tùy chọn)
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Để trống dùng Sandbox có sẵn"
+                      value={config.turnstile_secret_key || ''}
+                      onChange={(e) => handleChange('turnstile_secret_key', e.target.value)}
+                      style={{ width: '100%', height: '34px', padding: '0 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Scanner Shield Switch */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '14px 18px',
+              borderRadius: '10px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              marginBottom: '20px',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b' }}>
+                Kích Hoạt Lá Chắn Chặn Máy Quét Lỗ Hổng (Scanner Shield)
+              </div>
+              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                Tự động nhận diện và chặn ngay lập tức các công cụ quét mã độc tự động như <code>sqlmap, nikto, acunetix, burpsuite, nessus</code>.
+              </div>
+            </div>
+            <label className="switch-green" style={{ margin: 0 }}>
+              <input
+                type="checkbox"
+                checked={config.block_scanners}
+                onChange={(e) => handleChange('block_scanners', e.target.checked)}
+              />
+              <span className="slider round"></span>
+            </label>
+          </div>
+
+          {/* Save Button */}
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            style={{
+              padding: '10px 28px',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#0284c7',
+              color: '#ffffff',
+              fontSize: '14px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: '0 2px 6px rgba(2, 132, 199, 0.25)',
+            }}
+          >
+            <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
+            <span>{saving ? 'Đang lưu...' : 'Lưu Cấu Hình CC & Anti-Bot'}</span>
+          </button>
         </div>
       )}
 
-      {/* TAB 2: TRÌNH DIỄN & KIỂM THỬ BURST */}
+      {/* SUB-TAB 2: THỬ NGHIỆM TRỰC TIẾP (LIVE TEST) */}
       {activeSubTab === 'test' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)', gap: '18px' }}>
-          {/* Card 1: Burst Test Simulation */}
-          <div className="dashboard-card" style={{ padding: '20px', background: '#ffffff', borderRadius: '12px' }}>
-            <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <i className="fa-solid fa-bolt" style={{ color: '#ef4444' }}></i>
-              Kiểm Thử Đợt Tấn Công CC Flood (Burst Attack Tester)
+        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '20px 24px', border: '1px solid #e2e8f0' }}>
+          <div style={{ marginBottom: '16px' }}>
+            <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', margin: '0 0 6px 0' }}>
+              Trình Diễn & Kiểm Thử Tấn Công HTTP Flood Burst (30 req / 2s)
             </h3>
-            <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '14px', lineHeight: 1.5 }}>
-              Mô phỏng gửi dồn dập nhiều HTTP request từ cùng 1 IP trong thời gian ngắn để kiểm tra HAProxy Stick-table có tự động kích hoạt thử thách <code>/waf-challenge</code> hay không:
+            <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>
+              Mô phỏng 1 máy trạm gửi bão request liên tục để kiểm tra phản ứng của HAProxy Stick-Table và Coraza WAF.
             </p>
+          </div>
 
+          <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
             <button
               type="button"
               onClick={runCCFloodTest}
               disabled={ccSimRunning}
               style={{
-                width: '100%',
-                padding: '12px',
+                padding: '10px 20px',
                 borderRadius: '8px',
                 border: 'none',
-                background: ccSimRunning ? '#94a3b8' : 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+                background: '#dc2626',
                 color: '#ffffff',
-                fontWeight: 700,
                 fontSize: '13px',
-                cursor: ccSimRunning ? 'not-allowed' : 'pointer',
-                display: 'flex',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
                 gap: '8px',
-                boxShadow: '0 4px 12px rgba(239, 68, 68, 0.3)',
-                marginBottom: '14px',
               }}
             >
-              <i className={`fa-solid ${ccSimRunning ? 'fa-spinner fa-spin' : 'fa-play'}`}></i>
-              {ccSimRunning ? 'Đang gửi loạt request dồn dập...' : 'Kích Hoạt Burst Test (30 req / 2s)'}
+              <i className={`fa-solid ${ccSimRunning ? 'fa-spinner fa-spin' : 'fa-bolt'}`}></i>
+              <span>{ccSimRunning ? 'Đang bắn request flood...' : 'Bắt Đầu Bắn Request Mô Phỏng'}</span>
             </button>
-
-            {/* Logs Window */}
-            <div style={{ background: '#0f172a', borderRadius: '8px', padding: '12px', minHeight: '160px', maxHeight: '220px', overflowY: 'auto', fontFamily: 'monospace', fontSize: '11px', color: '#94a3b8' }}>
-              <div style={{ color: '#64748b', borderBottom: '1px solid #1e293b', paddingBottom: '6px', marginBottom: '6px', display: 'flex', justifyContent: 'space-between' }}>
-                <span>NHẬT KÝ THỰC THI (BURST LOGS)</span>
-                <span>{ccSimLogs.length} events</span>
-              </div>
-              {ccSimLogs.length === 0 ? (
-                <div style={{ color: '#475569', fontStyle: 'italic', padding: '20px 0', textAlign: 'center' }}>
-                  Chưa có kiểm thử. Bấm nút phía trên để bắt đầu mô phỏng tấn công CC.
-                </div>
-              ) : (
-                ccSimLogs.map((l) => (
-                  <div key={l.id} style={{ marginBottom: '4px', color: l.status === 'warn' ? '#f59e0b' : l.status === 'ok' ? '#10b981' : l.status === 'err' ? '#ef4444' : '#94a3b8' }}>
-                    <span style={{ color: '#64748b' }}>[{l.time}]</span> {l.msg}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Card 2: Live Browser Challenge Inspection */}
-          <div className="dashboard-card" style={{ padding: '20px', background: '#ffffff', borderRadius: '12px' }}>
-            <h3 style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <i className="fa-solid fa-up-right-from-square" style={{ color: '#3b82f6' }}></i>
-              Thử Nghiệm Trang Xác Thực Người Dùng Thật
-            </h3>
-            <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '14px', lineHeight: 1.5 }}>
-              Mở trực tiếp trang <code>/waf-challenge</code> để kiểm tra giao diện hộp kiểm <b>Cloudflare Turnstile</b>, bấm thử hộp kiểm và trải nghiệm quá trình cấp cookie <code>waf_clearance</code>:
-            </p>
 
             <button
               type="button"
               onClick={handlePreviewChallenge}
               style={{
-                width: '100%',
-                padding: '12px',
+                padding: '10px 18px',
                 borderRadius: '8px',
-                border: '1px solid #3b82f6',
-                background: '#eff6ff',
-                color: '#1d4ed8',
-                fontWeight: 700,
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
                 fontSize: '13px',
+                fontWeight: 600,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
                 gap: '8px',
-                marginBottom: '16px',
               }}
             >
-              <i className="fa-solid fa-up-right-from-square"></i>
-              Mở Trang /waf-challenge (Tab Mới)
+              <i className="fa-solid fa-arrow-up-right-from-square"></i>
+              <span>Mở Thử Thách Trình Duyệt Thật</span>
             </button>
+          </div>
 
-            {/* Proof-of-Work Solver Test */}
-            <div style={{ padding: '14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
-                Kiểm Tra Giải Thuật PoW Client-Side
+          {/* Test Logs Display */}
+          <div
+            style={{
+              background: '#0f172a',
+              borderRadius: '10px',
+              padding: '14px 18px',
+              fontFamily: 'monospace',
+              fontSize: '12.5px',
+              minHeight: '180px',
+              maxHeight: '300px',
+              overflowY: 'auto',
+              color: '#94a3b8',
+            }}
+          >
+            {ccSimLogs.length === 0 ? (
+              <div style={{ color: '#475569', fontStyle: 'italic', padding: '10px 0' }}>
+                Nhấn nút "Bắt Đầu Bắn Request Mô Phỏng" ở trên để xem tiến trình kiểm thử...
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
-                <span>Tiến trình tính toán hash:</span>
-                <span>{simPoWProgress}%</span>
-              </div>
-              <div style={{ height: '6px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden', marginBottom: '10px' }}>
-                <div style={{ width: `${simPoWProgress}%`, height: '100%', background: '#10b981', transition: 'width 0.15s ease' }}></div>
-              </div>
-              <button
-                type="button"
-                onClick={runSimulation}
-                disabled={simRunning}
-                style={{ padding: '6px 14px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}
-              >
-                {simRunning ? 'Đang tính toán...' : 'Chạy Thử PoW'}
-              </button>
-            </div>
+            ) : (
+              ccSimLogs.map((log) => (
+                <div key={log.id} style={{ marginBottom: '6px' }}>
+                  <span style={{ color: '#64748b' }}>[{log.time}]</span>{' '}
+                  <span
+                    style={{
+                      color:
+                        log.status === 'ok'
+                          ? '#4ade80'
+                          : log.status === 'warn'
+                          ? '#facc15'
+                          : log.status === 'err'
+                          ? '#f87171'
+                          : '#38bdf8',
+                    }}
+                  >
+                    {log.msg}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {/* TAB 3: KIẾN TRÚC & GIẢI THÍCH KỸ THUẬT */}
+      {/* SUB-TAB 3: FAQ & KIẾN TRÚC */}
       {activeSubTab === 'faq' && (
-        <div className="dashboard-card" style={{ padding: '24px', background: '#ffffff', borderRadius: '12px' }}>
-          <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i className="fa-solid fa-circle-question" style={{ color: '#8b5cf6' }}></i>
-            Cơ Chế Hoạt Động Của Hệ Thống Chống CC Flood & Bot Protection
+        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '24px', border: '1px solid #e2e8f0', lineHeight: 1.6 }}>
+          <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginBottom: '14px' }}>
+            Cơ Chế Hoạt Động Của Lá Chắn Anti-Bot & CC Shield
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', marginBottom: '20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
             <div style={{ padding: '16px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: '#dbeafe', color: '#1d4ed8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 800 }}>1</span>
-                Tấn công CC (HTTP Flood) là gì?
+              <div style={{ fontWeight: 800, fontSize: '13.5px', color: '#0284c7', marginBottom: '6px' }}>
+                1. Đếm Tần Suất Bằng HAProxy Stick-Table
               </div>
-              <p style={{ fontSize: '12px', color: '#64748b', lineHeight: 1.6, margin: 0 }}>
-                Kẻ tấn công sử dụng các công cụ tự động (curl, python scripts, botnet) để gửi hàng trăm hoặc hàng nghìn request/giây vào máy chủ web. Mục đích là làm cạn kiệt tài nguyên CPU và RAM của máy chủ gốc (Origin).
-              </p>
+              <div style={{ fontSize: '12.5px', color: '#475569' }}>
+                HAProxy ghi nhớ số lượng request của mỗi IP trong bộ nhớ RAM cực nhanh (độ trễ &lt; 0.1ms). Nếu IP gửi quá số ngưỡng quy định trong 10 giây, HAProxy sẽ chuyển hướng sang trang thử thách.
+              </div>
             </div>
 
             <div style={{ padding: '16px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 800 }}>2</span>
-                Tại sao Bot / Script bị chặn đứng?
+              <div style={{ fontWeight: 800, fontSize: '13.5px', color: '#10b981', marginBottom: '6px' }}>
+                2. Thử Thách Trình Duyệt Không Làm Phiền Khách Hàng
               </div>
-              <p style={{ fontSize: '12px', color: '#64748b', lineHeight: 1.6, margin: 0 }}>
-                HAProxy phát hiện tần suất vượt ngưỡng ({config.cc_threshold} req/10s) và chuyển hướng 302 sang trang <code>/waf-challenge</code>. Botnet không có trình duyệt đầy đủ và không thể bấm vào hộp kiểm <b>Cloudflare Turnstile</b> nên bị chặn hoàn toàn ở tầng ngoài.
-              </p>
+              <div style={{ fontSize: '12.5px', color: '#475569' }}>
+                Khác với các WAF cũ bắt gõ capcha chữ méo mó khó chịu, aaWAF sử dụng Cloudflare Turnstile 1-Click hoặc PoW tự động, khách hàng chỉ mất 1-2 giây để vượt qua thử thách.
+              </div>
             </div>
 
             <div style={{ padding: '16px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 800 }}>3</span>
-                Tại sao người dùng thật không bị ảnh hưởng?
+              <div style={{ fontWeight: 800, fontSize: '13.5px', color: '#7c3aed', marginBottom: '6px' }}>
+                3. Cookie Pass Bảo Vệ Tiếp Tục
               </div>
-              <p style={{ fontSize: '12px', color: '#64748b', lineHeight: 1.6, margin: 0 }}>
-                Khách hàng thật chỉ cần bấm vào ô "Xác nhận bạn là con người" 1 lần. WAF Engine sẽ ký một cookie an toàn <code>waf_clearance</code> có thời hạn <b>{config.pass_ttl_minutes} phút</b>. Trong thời gian này, khách hàng thoải mái xem mọi trang mà không bị hỏi lại!
-              </p>
+              <div style={{ fontSize: '12.5px', color: '#475569' }}>
+                Khi vượt qua thử thách, trình duyệt được cấp mã cookie an toàn có chữ ký HMAC-SHA256, giúp khách hàng lướt web bình thường mà không bị hỏi lại trong thời gian đã cài đặt.
+              </div>
             </div>
           </div>
         </div>

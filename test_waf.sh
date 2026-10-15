@@ -8,11 +8,13 @@ echo "=========================================================="
 echo "🛡️  BẮT ĐẦU KIỂM TRA HỆ THỐNG WAF TẠI http://${TARGET_IP}"
 echo "=========================================================="
 
-# 1. Test Clean Traffic (Must be 200 OK)
+# 1. Test Clean Traffic (Must be 200 OK or 301 HTTPS Redirect)
 echo -e "\n[1] Kiểm tra truy cập hợp lệ (Clean Traffic)..."
-CLEAN_RESP=$(curl -s -o /dev/null -w "%{http_code}" "http://${TARGET_IP}/")
+CLEAN_RESP=$(curl -s -k -L -o /dev/null -w "%{http_code}" "http://${TARGET_IP}/")
 if [ "$CLEAN_RESP" == "200" ]; then
     echo "  -> ✅ PASS: Trả về HTTP 200 OK"
+elif [ "$CLEAN_RESP" == "301" ] || [ "$CLEAN_RESP" == "302" ]; then
+    echo "  -> ✅ PASS: Trả về HTTP $CLEAN_RESP (Chuyển hướng bảo mật HTTPS thành công)"
 else
     echo "  -> ❌ FAIL: Trả về HTTP $CLEAN_RESP"
 fi

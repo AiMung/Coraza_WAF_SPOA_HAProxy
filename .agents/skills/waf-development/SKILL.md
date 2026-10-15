@@ -40,7 +40,7 @@ Skill này cung cấp các nguyên tắc kiến trúc, quy chuẩn mã nguồn v
   - Card 3: `Hệ điều hành & Phần cứng` (`Sys`, `Run`, `Load`, thanh tiến trình `CPU` và `RAM`).
 - **Hàng Telemetry Sparklines Ngang Hàng (3 Equal-Width Cards):**
   - Gồm 3 card: `QPS Đang xử lý`, `Resource Latency`, `Băng thông Tx/Rx` có độ rộng bằng nhau (`repeat(3, 1fr)`), trải đều toàn bộ chiều ngang bằng với khối Bản đồ Radar bên dưới.
-- **Bản đồ Radar & Top Attackers:** Chiếm trọn 100% chiều ngang hàng, phân bổ 72% cho bản đồ nhiệt và 28% cho bảng xếp hạng IP truy cập.
+- **Bản đồ Radar & Top Attackers:** Chiếm trọn 100% chiều ngang hàng, phân bổ hợp lý theo tỷ lệ lưới (`minmax(0, 1.4fr) minmax(370px, 1fr)`) giúp bản đồ nhiệt vừa vặn và bảng xếp hạng IP truy cập có đủ độ rộng hiển thị rõ ràng 4 cột (`Access IP`, `Requests`, `Vùng`, `Chặn`) mà không bị cắt xén hay đè mất nút cấm.
 - **Đồng bộ hóa Múi giờ (Timezone Synchronization):** Mọi container Docker và log hệ thống đều được cấu hình múi giờ `Asia/Ho_Chi_Minh` (GMT+7); Frontend dùng `formatLocalTime` để hiển thị đúng giờ thực tế của người dùng.
 - **Tính Xác Thực Telemetry (100% Real System Data):**
   - CPU, RAM, Uptime, LoadAvg: Đọc trực tiếp từ `/proc/uptime`, `/proc/loadavg`, `/proc/meminfo`.
@@ -48,7 +48,11 @@ Skill này cung cấp các nguyên tắc kiến trúc, quy chuẩn mã nguồn v
   - Resource Latency: Tính từ `AVG(latency_ms)` healthcheck thực tế các website được bảo vệ.
   - QPS Đang xử lý: Tính toán từ lưu lượng HTTP thực qua HAProxy và Coraza.
   - Tuyệt đối không dùng Mockdata nhân số lượng ảo (`* 120`).
-- **Quy chuẩn Enterprise:** Không đặt thanh mô phỏng tấn công thử nghiệm trên Dashboard chính để đảm bảo sự nghiêm túc và đẳng cấp của giao diện SOC an ninh thông tin.
+- **Cụm Phòng Thủ Kép Bento Grid (Bento Dual-Layer Engine Subgrid):**
+  - Nhúng trực tiếp 4 ô Bento con ngay dưới biểu đồ xu hướng lưu lượng (Traffic Trends): HAProxy L4 Wire-Speed, Coraza L7 CRS v4.0 Prevention, MaxMind GeoLite2 Offline City DB, và Cluster SLA (~1.2 ms).
+  - Thẻ Hệ Thống bên phải tích hợp 2 tab chuyển đổi: `Hardware` (CPU, RAM, Uptime) và `System` (Kiến trúc Two-Tier & Cấu hình Engine).
+- **Phân Hệ Đối Sánh Đa Website (Multi-Site Protected Domains):**
+  - Bổ sung tab chuyển đổi trong thẻ dưới cùng bên trái giữa `Yêu Cầu Chậm (Slow Requests)` và `Website Đang Bảo Vệ (Protected Sites)`, hiển thị tên miền, upstream port, chế độ phòng thủ và lưu lượng thực.
 
 ### B. Bản đồ Tấn công (Attack Map / Threat Radar)
 - Sử dụng Leaflet với Dark Tile layer (ArcGIS Dark Canvas / CartoDB Dark Matter).

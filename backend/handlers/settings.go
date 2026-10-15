@@ -26,9 +26,11 @@ var defaultSettings = map[string]string{
 	"security_entrance":  "/corazaWAF",
 	"dashboard_port":     "8080",
 	"admin_username":     "admin",
-	"rate_limit_enabled": "true",
-	"rate_limit_req_sec": "20",
-	"rate_limit_burst":   "50",
+	"rate_limit_enabled":    "true",
+	"rate_limit_req_sec":    "20",
+	"rate_limit_burst":      "50",
+	"log_retention_days":    "30",
+	"max_audit_log_size_mb": "50",
 }
 
 // GET /api/settings

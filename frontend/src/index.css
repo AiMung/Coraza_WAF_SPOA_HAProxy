@@ -598,6 +598,106 @@ body {
 
 .legend-dot.green { background: #10b981; }
 
+/* Bento Engine Subgrid under Traffic Chart */
+.bento-engine-subgrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+@media (max-width: 1400px) {
+  .bento-engine-subgrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.bento-engine-tile {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: all 0.15s ease;
+}
+
+.bento-engine-tile:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.bento-tile-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bento-tile-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.bento-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.bento-dot.pulse-emerald {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
+.bento-dot.pulse-blue {
+  background: #0284c7;
+  box-shadow: 0 0 6px rgba(2, 132, 199, 0.6);
+}
+
+.bento-dot.pulse-purple {
+  background: #8b5cf6;
+  box-shadow: 0 0 6px rgba(139, 92, 246, 0.6);
+}
+
+.bento-tile-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-tile-tag.tag-emerald {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.bento-tile-tag.tag-blue {
+  background: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.bento-tile-tag.tag-purple {
+  background: #faf5ff;
+  color: #6b21a8;
+  border: 1px solid #e9d5ff;
+}
+
 /* System Status Card */
 .card-sys-status {
   padding: 14px 16px;
@@ -837,14 +937,16 @@ body {
 
 .map-and-table-grid {
   display: grid;
-  grid-template-columns: 1fr 310px;
-  gap: 14px;
-  min-height: 330px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(370px, 1fr);
+  gap: 16px;
+  min-height: 320px;
 }
 
 .map-display-container {
-  height: 330px;
+  height: 320px;
   position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 .map-rank-table-wrap {
@@ -854,6 +956,7 @@ body {
   flex-direction: column;
   background: #ffffff;
   overflow: hidden;
+  min-width: 0;
 }
 
 .rank-table-head {
@@ -879,7 +982,7 @@ body {
 .rank-table-scroll {
   flex: 1;
   overflow-y: auto;
-  max-height: 285px;
+  max-height: 275px;
 }
 
 .map-rank-table {
@@ -889,18 +992,19 @@ body {
 
 .map-rank-table th {
   padding: 8px 10px;
-  text-align: left;
   font-size: 11px;
   font-weight: 600;
   color: #64748b;
   border-bottom: 1px solid #e2e8f0;
   background: #f8fafc;
+  white-space: nowrap;
 }
 
 .map-rank-table td {
   padding: 8px 10px;
   font-size: 11.5px;
   border-bottom: 1px solid #f1f5f9;
+  white-space: nowrap;
 }
 
 .map-rank-table tr:hover {

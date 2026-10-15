@@ -7,9 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"io"
 	"log"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -49,10 +53,19 @@ func GetInlineControlMenu() *InlineKeyboardMarkup {
 				{Text: "🔍 5 Tấn Công Gần Nhất", CallbackData: "cmd_latest"},
 			},
 			{
-				{Text: "🖥️ Trạng Thái SOC", CallbackData: "cmd_status"},
+				{Text: "⚡ Under Attack Mode", CallbackData: "cmd_under_attack"},
+				{Text: "🛡️ Chế Độ Tiêu Chuẩn", CallbackData: "cmd_normal"},
+			},
+			{
+				{Text: "📦 Nén Sao Lưu Lạnh (.gz)", CallbackData: "cmd_archive"},
+				{Text: "🌐 Virtual Hosts", CallbackData: "cmd_sites"},
+			},
+			{
+				{Text: "🚨 Top Kẻ Tấn Công", CallbackData: "cmd_top"},
 				{Text: "⚡ Demo Chặn 20s", CallbackData: "cmd_demo20s"},
 			},
 			{
+				{Text: "🖥️ Trạng Thái SOC", CallbackData: "cmd_status"},
 				{Text: "📋 Bảng Lệnh & Trợ Giúp", CallbackData: "cmd_help"},
 			},
 		},
@@ -218,8 +231,88 @@ func answerCallbackQuery(token, queryID, text string) {
 	_, _ = client.Post(url, "application/json", bytes.NewBuffer(body))
 }
 
+// SendTelegramDocument uploads a file (e.g. cold storage archive .json.gz) to Telegram
+func SendTelegramDocument(token, chatID, filePath, caption string) error {
+	if token == "" || chatID == "" {
+		return fmt.Errorf("bot token or chat ID is empty")
+	}
+
+	targets := strings.Split(chatID, ",")
+	client := &http.Client{Timeout: 60 * time.Second}
+	var lastErr error
+
+	for _, target := range targets {
+		target = strings.TrimSpace(target)
+		if target == "" {
+			continue
+		}
+
+		file, err := os.Open(filePath)
+		if err != nil {
+			return fmt.Errorf("failed to open archive file: %w", err)
+		}
+
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		_ = writer.WriteField("chat_id", target)
+		_ = writer.WriteField("caption", caption)
+		_ = writer.WriteField("parse_mode", "HTML")
+
+		part, err := writer.CreateFormFile("document", filepath.Base(filePath))
+		if err != nil {
+			file.Close()
+			lastErr = err
+			continue
+		}
+		if _, err := io.Copy(part, file); err != nil {
+			file.Close()
+			lastErr = err
+			continue
+		}
+		_ = writer.Close()
+		file.Close()
+
+		url := fmt.Sprintf("https://api.telegram.org/bot%s/sendDocument", token)
+		req, err := http.NewRequest("POST", url, body)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			lastErr = fmt.Errorf("telegram returned status %d when uploading document", resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	return lastErr
+}
+
+// SendTelegramArchive sends cold storage archive to Telegram if bot is enabled
+func SendTelegramArchive(filePath, summaryText string) error {
+	tgMu.RLock()
+	cfg := tgConfig
+	tgMu.RUnlock()
+
+	if !cfg.Enabled || cfg.BotToken == "" || cfg.ChatID == "" {
+		return nil // Telegram not enabled, skip silently
+	}
+
+	caption := fmt.Sprintf("📦 <b>aaWAF Cold Storage Archive Backup</b>\n\n%s\n\n🛡️ <i>Quy tắc 3-2-1: Bản sao lưu đám mây Telegram an toàn.</i>", summaryText)
+	return SendTelegramDocument(cfg.BotToken, cfg.ChatID, filePath, caption)
+}
+
 // SendAttackAlert broadcasts an attack alert with quick-action inline buttons to ban/whitelist
 func SendAttackAlert(logItem database.AttackLog) {
+	// Dispatch multi-channel alerts to Discord and Slack webhooks
+	DispatchWebhooks(logItem)
+
 	tgMu.RLock()
 	cfg := tgConfig
 	tgMu.RUnlock()
@@ -271,20 +364,20 @@ func SendAttackAlert(logItem database.AttackLog) {
 		safeTimestamp,
 	)
 
-	// Interactive Inline Keyboard with 20s Demo & 15m Options
+	// Interactive Inline Keyboard with 1h Ban, Ignore, 20s Demo & Whitelist Options
 	markup := &InlineKeyboardMarkup{
 		InlineKeyboard: [][]InlineKeyboardButton{
 			{
-				{Text: "⚡ Chặn 20s (Demo)", CallbackData: fmt.Sprintf("ban20s:%s", logItem.ClientIP)},
-				{Text: "⛔ Chặn 15m", CallbackData: fmt.Sprintf("ban:%s", logItem.ClientIP)},
+				{Text: "🔴 Cấm IP 1 Giờ", CallbackData: fmt.Sprintf("ban1h:%s", logItem.ClientIP)},
+				{Text: "🟢 Bỏ Qua", CallbackData: fmt.Sprintf("ignore:%s", logItem.ClientIP)},
 			},
 			{
+				{Text: "⚡ Cấm 20s (Demo)", CallbackData: fmt.Sprintf("ban20s:%s", logItem.ClientIP)},
 				{Text: "⚪ Whitelist IP", CallbackData: fmt.Sprintf("white:%s", logItem.ClientIP)},
-				{Text: "🔍 5 Tấn Công Gần Nhất", CallbackData: "cmd_latest"},
 			},
 			{
+				{Text: fmt.Sprintf("🛡️ Ngoại Lệ Rule #%d", logItem.RuleID), CallbackData: fmt.Sprintf("exclude:%d:%s", logItem.RuleID, logItem.URI)},
 				{Text: "📊 Thống Kê WAF", CallbackData: "cmd_stats"},
-				{Text: "🖥️ Trạng Thái SOC", CallbackData: "cmd_status"},
 			},
 		},
 	}
@@ -554,6 +647,26 @@ func handleTelegramMessage(token string, chatID int64, text string) {
 		sendStatusMessage(token, chatIDStr)
 		return
 	}
+	if strings.Contains(norm, "under attack") || cmd == "/underattack" {
+		toggleUnderAttackModeViaTelegram(token, chatIDStr, true)
+		return
+	}
+	if strings.Contains(norm, "tiêu chuẩn") || cmd == "/normal" {
+		toggleUnderAttackModeViaTelegram(token, chatIDStr, false)
+		return
+	}
+	if strings.Contains(norm, "sao lưu") || strings.Contains(norm, "archive") || cmd == "/archive" {
+		triggerArchiveViaTelegram(token, chatIDStr)
+		return
+	}
+	if strings.Contains(norm, "website") || cmd == "/sites" {
+		sendSitesListMessage(token, chatIDStr)
+		return
+	}
+	if strings.Contains(norm, "top") || cmd == "/top" {
+		sendTopAttackersMessage(token, chatIDStr)
+		return
+	}
 	if strings.Contains(norm, "20s") || strings.Contains(norm, "demo") || cmd == "/demo" {
 		testIP := "203.0.113.88"
 		banIP(token, chatIDStr, testIP, "20s", "Demo kịch bản chặn 20 giây & tự động gỡ đếm ngược")
@@ -622,10 +735,17 @@ func handleTelegramCallback(token, queryID string, chatID int64, data string) {
 		return
 	}
 
-	if strings.HasPrefix(data, "ban20s:") {
+	if strings.HasPrefix(data, "ban1h:") {
+		ip := strings.TrimPrefix(data, "ban1h:")
+		banIP(token, chatIDStr, ip, "1h", "Cấm 1 giờ qua Telegram Alert Quick Action")
+		answerCallbackQuery(token, queryID, fmt.Sprintf("🔴 Đã cấm IP %s trong 1 giờ!", ip))
+	} else if strings.HasPrefix(data, "ignore:") {
+		ip := strings.TrimPrefix(data, "ignore:")
+		answerCallbackQuery(token, queryID, fmt.Sprintf("🟢 Đã bỏ qua cảnh báo IP %s.", ip))
+	} else if strings.HasPrefix(data, "ban20s:") {
 		ip := strings.TrimPrefix(data, "ban20s:")
 		banIP(token, chatIDStr, ip, "20s", "Chặn Demo 20s qua Telegram Alert Quick Action")
-		answerCallbackQuery(token, queryID, fmt.Sprintf("Đã kích hoạt Chặn Demo 20 giây đối với IP %s!", ip))
+		answerCallbackQuery(token, queryID, fmt.Sprintf("⚡ Đã kích hoạt Chặn Demo 20 giây đối với IP %s!", ip))
 	} else if strings.HasPrefix(data, "ban:") {
 		ip := strings.TrimPrefix(data, "ban:")
 		banIP(token, chatIDStr, ip, "15m", "Chặn tức thì qua Telegram Alert Quick Action (15 phút)")
@@ -638,12 +758,50 @@ func handleTelegramCallback(token, queryID string, chatID int64, data string) {
 		ip := strings.TrimPrefix(data, "white:")
 		whitelistIP(token, chatIDStr, ip, "Whitelist qua Telegram Alert Quick Action")
 		answerCallbackQuery(token, queryID, fmt.Sprintf("Đã Whitelist IP %s!", ip))
+	} else if strings.HasPrefix(data, "exclude:") {
+		payload := strings.TrimPrefix(data, "exclude:")
+		parts := strings.SplitN(payload, ":", 2)
+		if len(parts) >= 1 {
+			var ruleID int
+			_, _ = fmt.Sscanf(parts[0], "%d", &ruleID)
+			targetURI := "*"
+			if len(parts) >= 2 && parts[1] != "" {
+				targetURI = parts[1]
+			}
+			now := VietnamNowRFC3339()
+			_, err := database.DB.Exec(`
+				INSERT INTO rule_exclusions (site_domain, target_path, rule_id, target_param, reason, created_by, enabled, created_at, updated_at)
+				VALUES ('*', ?, ?, '', 'Ngoại lệ 1-chạm tạo trực tiếp từ Telegram Alert', 'Telegram Admin', 1, ?, ?)
+			`, targetURI, ruleID, now, now)
+			if err == nil {
+				_ = SyncRuleExclusionsToFile()
+				answerCallbackQuery(token, queryID, fmt.Sprintf("🛡️ Đã tạo ngoại lệ Rule #%d thành công!", ruleID))
+				_ = SendTelegramMessage(token, chatIDStr, fmt.Sprintf("✅ <b>[WAF EXCLUSION KÍCH HOẠT]</b>\nĐã triệt tiêu cảnh báo giả cho <code>Rule #%d</code> trên đường dẫn <code>%s</code> thành công!\nCác request tương tự sẽ được Coraza SPOA cho qua an toàn.", ruleID, targetURI))
+			} else {
+				answerCallbackQuery(token, queryID, "❌ Lỗi khi lưu ngoại lệ: "+err.Error())
+			}
+		}
 	} else if data == "cmd_stats" {
 		answerCallbackQuery(token, queryID, "Đang tải thống kê WAF...")
 		sendStatsMessage(token, chatIDStr)
 	} else if data == "cmd_latest" {
 		answerCallbackQuery(token, queryID, "Đang tải 5 sự cố chặn gần nhất...")
 		sendLatestAttacksMessage(token, chatIDStr)
+	} else if data == "cmd_under_attack" {
+		answerCallbackQuery(token, queryID, "Đang kích hoạt Under Attack Mode...")
+		toggleUnderAttackModeViaTelegram(token, chatIDStr, true)
+	} else if data == "cmd_normal" {
+		answerCallbackQuery(token, queryID, "Đang chuyển về Chế Độ Tiêu Chuẩn...")
+		toggleUnderAttackModeViaTelegram(token, chatIDStr, false)
+	} else if data == "cmd_archive" {
+		answerCallbackQuery(token, queryID, "Đang tạo bản sao lưu kho lạnh .gz...")
+		triggerArchiveViaTelegram(token, chatIDStr)
+	} else if data == "cmd_sites" {
+		answerCallbackQuery(token, queryID, "Đang tải danh sách Website...")
+		sendSitesListMessage(token, chatIDStr)
+	} else if data == "cmd_top" {
+		answerCallbackQuery(token, queryID, "Đang tải Top 5 IP tấn công...")
+		sendTopAttackersMessage(token, chatIDStr)
 	} else if data == "cmd_status" {
 		answerCallbackQuery(token, queryID, "Đang kiểm tra trạng thái máy chủ SOC...")
 		sendStatusMessage(token, chatIDStr)
@@ -965,4 +1123,98 @@ func simulateViaTelegram(token, chatID, attackType string) {
 // Helper for testing
 func SetTestTelegramDB(db *sql.DB) {
 	database.DB = db
+}
+
+func triggerArchiveViaTelegram(token, chatID string) {
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = "./data/waf.db"
+	}
+	info, err := ArchiveLogsBeforePrune(dbPath, 0, true)
+	if err != nil {
+		_ = SendTelegramMessage(token, chatID, fmt.Sprintf("❌ Lỗi tạo bản sao lưu kho lạnh: %v", err))
+		return
+	}
+	if info == nil {
+		_ = SendTelegramMessage(token, chatID, "ℹ️ Hiện không có bản ghi nhật ký nào để nén sao lưu.")
+		return
+	}
+	_ = SendTelegramMessage(token, chatID, fmt.Sprintf("✅ <b>Đã nén kho lạnh thành công!</b>\n• Tệp: <code>%s</code>\n• Số bản ghi: <code>%d</code> sự kiện (ID #%d ➔ #%d)\n• Dung lượng: <code>%.2f KB</code>\n• Đã tải tệp trực tiếp lên kênh này theo Chuẩn Sao Lưu 3-2-1!", info.Filename, info.RecordCount, info.MinID, info.MaxID, info.SizeKB))
+}
+
+func toggleUnderAttackModeViaTelegram(token, chatID string, enable bool) {
+	threshold := 60
+	modeName := "🛡️ Chế Độ Tiêu Chuẩn (60 req/10s)"
+	if enable {
+		threshold = 15
+		modeName = "⚡ Under Attack Mode (15 req/10s - Khẩn cấp)"
+	}
+	_, _ = database.DB.Exec("UPDATE bot_defense_config SET cc_threshold = ?, cc_enabled = 1 WHERE id = 1", threshold)
+	_ = SyncSitesToHAProxy()
+
+	msg := fmt.Sprintf("⚡ <b>[ĐIỀU HÀNH AN NINH HAProxy]</b>\n\nĐã chuyển sang: <b>%s</b>\n• Ngưỡng chặn HTTP Flood: <code>%d requests / 10s</code>\n• Cấu hình HAProxy Stick-Table đã được cập nhật và nạp lại hiệu lực ngay lập tức!", modeName, threshold)
+	_ = SendTelegramMessage(token, chatID, msg)
+}
+
+func sendSitesListMessage(token, chatID string) {
+	rows, err := database.DB.Query("SELECT id, name, domain, upstream_target, port, waf_mode, status FROM protected_sites ORDER BY id ASC")
+	if err != nil {
+		_ = SendTelegramMessage(token, chatID, "❌ Không thể đọc danh sách website: "+err.Error())
+		return
+	}
+	defer rows.Close()
+
+	var sb strings.Builder
+	sb.WriteString("🌐 <b>DANH SÁCH VIRTUAL HOSTS ĐANG BẢO VỆ:</b>\n\n")
+	count := 0
+	for rows.Next() {
+		var id int
+		var name, domain, upstream, wafMode, status string
+		var port int
+		if err := rows.Scan(&id, &name, &domain, &upstream, &port, &wafMode, &status); err == nil {
+			modeBadge := "🛡️ Chặn (Prevention)"
+			if wafMode == "detection" {
+				modeBadge = "👀 Cảnh Báo (Detection)"
+			} else if wafMode == "bypass" {
+				modeBadge = "⚪ Bỏ Qua (Bypass)"
+			}
+			sb.WriteString(fmt.Sprintf("• <b>%s</b> (<code>%s:%d</code>)\n  Domain: <code>%s</code>\n  WAF: %s | Status: <b>%s</b>\n\n", name, upstream, port, domain, modeBadge, status))
+			count++
+		}
+	}
+	if count == 0 {
+		sb.WriteString("<i>Chưa có website nào được cấu hình trong hệ thống.</i>")
+	}
+	_ = SendTelegramMessage(token, chatID, sb.String())
+}
+
+func sendTopAttackersMessage(token, chatID string) {
+	rows, err := database.DB.Query("SELECT client_ip, COUNT(*) as cnt, MAX(attack_type) FROM attack_logs GROUP BY client_ip ORDER BY cnt DESC LIMIT 5")
+	if err != nil {
+		_ = SendTelegramMessage(token, chatID, "❌ Không thể đọc danh sách Top IP: "+err.Error())
+		return
+	}
+	defer rows.Close()
+
+	var sb strings.Builder
+	sb.WriteString("🚨 <b>TOP 5 IP TẤN CÔNG NHIỀU NHẤT:</b>\n\n")
+	var buttons [][]InlineKeyboardButton
+	count := 0
+	for rows.Next() {
+		var ip, attackType string
+		var cnt int
+		if err := rows.Scan(&ip, &cnt, &attackType); err == nil {
+			geo := LookupGeoIP(ip)
+			sb.WriteString(fmt.Sprintf("%d. <code>%s</code> (%s %s) — <b>%d lần vi phạm</b>\n   Gần nhất: <i>%s</i>\n\n", count+1, ip, geo.Flag, geo.Country, cnt, attackType))
+			buttons = append(buttons, []InlineKeyboardButton{
+				{Text: fmt.Sprintf("⛔ Chặn IP %s", ip), CallbackData: fmt.Sprintf("ban:%s", ip)},
+			})
+			count++
+		}
+	}
+	if count == 0 {
+		sb.WriteString("<i>Chưa có IP vi phạm nào trong cơ sở dữ liệu.</i>")
+	}
+	markup := &InlineKeyboardMarkup{InlineKeyboard: buttons}
+	_ = SendTelegramMessageWithKeyboard(token, chatID, sb.String(), markup)
 }

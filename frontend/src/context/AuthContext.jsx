@@ -61,26 +61,54 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async (username, password) => {
+  const login = useCallback(async (username, password, captchaId = '', captchaAnswer = '', turnstileToken = '', totpCode = '') => {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({
+        username,
+        password,
+        captcha_id: captchaId,
+        captcha_answer: captchaAnswer,
+        turnstile_token: turnstileToken,
+        totp_code: totpCode,
+      }),
     });
 
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Đăng nhập không thành công');
+      const err = new Error(data.error || 'Đăng nhập không thành công');
+      err.locked = data.locked;
+      err.remainingSeconds = data.remaining_seconds;
+      err.attemptsLeft = data.attempts_left;
+      err.requireCaptcha = data.require_captcha;
+      err.fails = data.fails;
+      err.require2FA = data.require_2fa;
+      throw err;
+    }
+
+    // Handle Two-Factor Authentication Step
+    if (data.require_2fa) {
+      return data;
     }
 
     if (data.token) {
       localStorage.setItem('aawaf_token', data.token);
-      localStorage.setItem('aawaf_user', JSON.stringify(data.user || { username, role: 'Super Administrator' }));
+      localStorage.setItem('aawaf_user', JSON.stringify(data.user || { username, role: 'superadmin' }));
       setToken(data.token);
-      setUser(data.user || { username, role: 'Super Administrator' });
+      setUser(data.user || { username, role: 'superadmin' });
       return data;
     }
     throw new Error('Không nhận được mã xác thực phiên');
+  }, []);
+
+  const loginWithToken = useCallback((newToken, newUser) => {
+    if (newToken) {
+      localStorage.setItem('aawaf_token', newToken);
+      localStorage.setItem('aawaf_user', JSON.stringify(newUser || { username: 'admin', role: 'superadmin' }));
+      setToken(newToken);
+      setUser(newUser || { username: 'admin', role: 'superadmin' });
+    }
   }, []);
 
   const logout = useCallback(async () => {
@@ -101,14 +129,28 @@ export function AuthProvider({ children }) {
     }
   }, [token]);
 
+  const role = user?.role?.toLowerCase() || 'superadmin';
+  const isSuperAdmin = role === 'superadmin' || role === 'super administrator';
+  const isSecOps = role === 'secops';
+  const isAuditor = role === 'auditor';
+
   return (
     <AuthContext.Provider
       value={{
         token,
         user,
+        role,
+        isSuperAdmin,
+        isSecOps,
+        isAuditor,
+        canManageSites: isSuperAdmin,
+        canManageRules: isSuperAdmin || isSecOps,
+        canManageIP: isSuperAdmin || isSecOps,
+        canManageUsers: isSuperAdmin,
         isAuthenticated: Boolean(token),
         loading,
         login,
+        loginWithToken,
         logout,
       }}
     >

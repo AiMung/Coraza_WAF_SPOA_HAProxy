@@ -20,6 +20,25 @@ var (
 	ipRequestCounts = make(map[string][]time.Time)
 )
 
+// Background sweeper to prevent memory leak from millions of client IPs
+func init() {
+	go func() {
+		ticker := time.NewTicker(3 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			rateLimiterMu.Lock()
+			now := time.Now()
+			cutoff := now.Add(-30 * time.Second)
+			for ip, times := range ipRequestCounts {
+				if len(times) == 0 || times[len(times)-1].Before(cutoff) {
+					delete(ipRequestCounts, ip)
+				}
+			}
+			rateLimiterMu.Unlock()
+		}
+	}()
+}
+
 func getCachedSetting(key, defaultValue string) string {
 	settingsCacheMu.RLock()
 	if time.Since(lastSettingsLoad) < 10*time.Second {
@@ -115,7 +134,11 @@ func SecurityMiddleware() gin.HandlerFunc {
 			}
 
 			// If restricted and IP is not in whitelist, deny write/system access
-			if !isAllowed && (strings.HasPrefix(c.Request.URL.Path, "/api/settings") || strings.HasPrefix(c.Request.URL.Path, "/api/system")) {
+			if !isAllowed && (strings.HasPrefix(c.Request.URL.Path, "/api/settings") ||
+				strings.HasPrefix(c.Request.URL.Path, "/api/system") ||
+				strings.HasPrefix(c.Request.URL.Path, "/api/users") ||
+				c.Request.URL.Path == "/api/logs/clear-all" ||
+				c.Request.URL.Path == "/api/logs/prune") {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 					"error": "Quyền truy cập bị từ chối: Địa chỉ IP của bạn (" + clientIP + ") không nằm trong danh sách IP Được Phép Quản Trị (Authorized IPs).",
 				})
@@ -147,7 +170,11 @@ func SecurityMiddleware() gin.HandlerFunc {
 				return
 			}
 
-			ipRequestCounts[clientIP] = append(validTimes, now)
+			if len(validTimes) == 0 {
+				ipRequestCounts[clientIP] = []time.Time{now}
+			} else {
+				ipRequestCounts[clientIP] = append(validTimes, now)
+			}
 			rateLimiterMu.Unlock()
 		}
 

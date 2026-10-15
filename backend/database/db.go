@@ -1,15 +1,33 @@
 package database
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
+	"golang.org/x/crypto/bcrypt"
 )
 
 var DB *sql.DB
+
+// GenerateSecureRandomPassword creates a cryptographically strong, human-readable password
+func GenerateSecureRandomPassword(length int) string {
+	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*"
+	bytes := make([]byte, length)
+	if _, err := rand.Read(bytes); err != nil {
+		return "aaWAF@SecOps2026!"
+	}
+	for i, b := range bytes {
+		bytes[i] = charset[int(b)%len(charset)]
+	}
+	return string(bytes)
+}
 
 type AttackLog struct {
 	ID         int64  `json:"id"`
@@ -61,10 +79,13 @@ type ProtectedSite struct {
 	BlockedRequests  int64  `json:"blocked_requests"`
 	AttacksBlocked   int64  `json:"attacks_blocked,omitempty"`
 	TotalRequests    int64  `json:"total_requests,omitempty"`
+	RateLimitRPM     int    `json:"rate_limit_rpm"`
+	HealthCheckPath  string `json:"health_check_path"`
 	SSLForceRedirect bool   `json:"ssl_force_redirect"`
 	SSLHsts          bool   `json:"ssl_hsts"`
 	SSLCertIssuer    string `json:"ssl_cert_issuer"`
 	SSLCertExpires   string `json:"ssl_cert_expires"`
+	SSLAutoACME      bool   `json:"ssl_auto_acme"`
 }
 
 type TelegramConfig struct {
@@ -85,6 +106,75 @@ type CustomRule struct {
 	Enabled     bool   `json:"enabled"`
 	CreatedAt   string `json:"created_at"`
 	UpdatedAt   string `json:"updated_at"`
+}
+
+type RuleExclusion struct {
+	ID          int64  `json:"id"`
+	SiteDomain  string `json:"site_domain"`  // "*" for all sites, or "example.com"
+	TargetPath  string `json:"target_path"`  // e.g. "/admin/editor", "/api/upload"
+	RuleID      int    `json:"rule_id"`      // e.g. 941100, 942100
+	TargetParam string `json:"target_param"` // e.g. "ARGS:content", "ARGS:comment", "REQUEST_COOKIES:sess", or empty for entire URL
+	Reason      string `json:"reason"`
+	CreatedBy   string `json:"created_by"`
+	Enabled     bool   `json:"enabled"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+type RateLimitRule struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	TargetPath string `json:"target_path"`
+	LimitReqs  int    `json:"limit_reqs"`
+	WindowSecs int    `json:"window_secs"`
+	Action     string `json:"action"` // "http_429", "block_15m", "block_1h"
+	Enabled    bool   `json:"enabled"`
+	CreatedAt  string `json:"created_at"`
+}
+
+type SIEMConfig struct {
+	ID          int64  `json:"id"`
+	ServerHost  string `json:"server_host"`
+	ServerPort  int    `json:"server_port"`
+	Protocol    string `json:"protocol"`     // "udp", "tcp"
+	Format      string `json:"format"`       // "cef", "json_rfc5424"
+	MinSeverity string `json:"min_severity"` // "ALL", "HIGH", "CRITICAL"
+	Enabled     bool   `json:"enabled"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+type GeoRule struct {
+	ID          int64  `json:"id"`
+	CountryCode string `json:"country_code"`
+	CountryName string `json:"country_name"`
+	Action      string `json:"action"` // "block", "allow"
+	SiteDomain  string `json:"site_domain"`
+	Enabled     bool   `json:"enabled"`
+	CreatedAt   string `json:"created_at"`
+}
+
+type User struct {
+	ID           int64   `json:"id"`
+	Username     string  `json:"username"`
+	PasswordHash string  `json:"-"`
+	FullName     string  `json:"full_name"`
+	Email        string  `json:"email"`
+	Role         string  `json:"role"` // "superadmin", "secops", "auditor"
+	Status       string  `json:"status"` // "active", "disabled"
+	LastLogin    *string `json:"last_login,omitempty"`
+	CreatedAt    string  `json:"created_at"`
+	UpdatedAt    string  `json:"updated_at"`
+}
+
+type AdminAuditLog struct {
+	ID        int64  `json:"id"`
+	Actor     string `json:"actor"`
+	Role      string `json:"role"`
+	Action    string `json:"action"`
+	Target    string `json:"target"`
+	Details   string `json:"details"`
+	ClientIP  string `json:"client_ip"`
+	Timestamp string `json:"timestamp"`
 }
 
 func InitDB(dbPath string) {
@@ -164,6 +254,90 @@ func InitDB(dbPath string) {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+
+	CREATE TABLE IF NOT EXISTS users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		username TEXT UNIQUE NOT NULL,
+		password_hash TEXT NOT NULL,
+		full_name TEXT NOT NULL,
+		email TEXT DEFAULT '',
+		role TEXT NOT NULL DEFAULT 'secops',
+		status TEXT DEFAULT 'active',
+		last_login DATETIME,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS rule_exclusions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		site_domain TEXT NOT NULL DEFAULT '*',
+		target_path TEXT NOT NULL,
+		rule_id INTEGER NOT NULL,
+		target_param TEXT DEFAULT '',
+		reason TEXT DEFAULT '',
+		created_by TEXT DEFAULT 'admin',
+		enabled INTEGER DEFAULT 1,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS rate_limit_rules (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		target_path TEXT NOT NULL DEFAULT '/',
+		limit_reqs INTEGER NOT NULL DEFAULT 60,
+		window_secs INTEGER NOT NULL DEFAULT 60,
+		action TEXT NOT NULL DEFAULT 'block_15m',
+		enabled INTEGER DEFAULT 1,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS siem_configs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		server_host TEXT NOT NULL,
+		server_port INTEGER NOT NULL DEFAULT 514,
+		protocol TEXT NOT NULL DEFAULT 'udp',
+		format TEXT NOT NULL DEFAULT 'cef',
+		min_severity TEXT NOT NULL DEFAULT 'HIGH',
+		enabled INTEGER DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS admin_audit_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		actor TEXT NOT NULL,
+		role TEXT NOT NULL DEFAULT 'secops',
+		action TEXT NOT NULL,
+		target TEXT DEFAULT '',
+		details TEXT DEFAULT '',
+		client_ip TEXT DEFAULT '',
+		timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON admin_audit_logs(timestamp);
+	CREATE INDEX IF NOT EXISTS idx_audit_actor ON admin_audit_logs(actor);
+
+	CREATE TABLE IF NOT EXISTS revoked_tokens (
+		token_id TEXT PRIMARY KEY,
+		expires_at DATETIME NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_revoked_exp ON revoked_tokens(expires_at);
+
+	CREATE TABLE IF NOT EXISTS geo_rules (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		country_code TEXT NOT NULL,
+		country_name TEXT NOT NULL,
+		action TEXT NOT NULL DEFAULT 'block',
+		site_domain TEXT NOT NULL DEFAULT '*',
+		enabled INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_geo_country ON geo_rules(country_code);
+	CREATE INDEX IF NOT EXISTS idx_attack_logs_id_desc ON attack_logs(id DESC);
+	CREATE INDEX IF NOT EXISTS idx_attack_logs_timestamp ON attack_logs(timestamp);
+	CREATE INDEX IF NOT EXISTS idx_attack_logs_client_ip ON attack_logs(client_ip);
+	CREATE INDEX IF NOT EXISTS idx_attack_logs_type ON attack_logs(attack_type);
+	CREATE INDEX IF NOT EXISTS idx_attack_logs_host ON attack_logs(target_host);
 	`
 
 	_, err = DB.Exec(createTablesQuery)
@@ -178,6 +352,71 @@ func InitDB(dbPath string) {
 	_, _ = DB.Exec("ALTER TABLE protected_sites ADD COLUMN ssl_hsts INTEGER DEFAULT 1")
 	_, _ = DB.Exec("ALTER TABLE protected_sites ADD COLUMN ssl_cert_issuer TEXT DEFAULT 'Let''s Encrypt Authority X3'")
 	_, _ = DB.Exec("ALTER TABLE protected_sites ADD COLUMN ssl_cert_expires TEXT DEFAULT '2026-12-30'")
+	_, _ = DB.Exec("ALTER TABLE protected_sites ADD COLUMN ssl_auto_acme INTEGER DEFAULT 0")
+	_, _ = DB.Exec("ALTER TABLE protected_sites ADD COLUMN rate_limit_rpm INTEGER DEFAULT 0")
+	_, _ = DB.Exec("ALTER TABLE protected_sites ADD COLUMN health_check_path TEXT DEFAULT '/'")
+	_, _ = DB.Exec("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''")
+	_, _ = DB.Exec("ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0")
+	_, _ = DB.Exec("ALTER TABLE rule_exclusions ADD COLUMN target_param TEXT DEFAULT ''")
+
+	// Ensure unique cryptographic JWT HMAC secret exists in settings table
+	var existingSecret string
+	_ = DB.QueryRow("SELECT value FROM settings WHERE key = 'jwt_secret'").Scan(&existingSecret)
+	if existingSecret == "" {
+		secBytes := make([]byte, 64)
+		if _, err := rand.Read(secBytes); err == nil {
+			newSecretHex := hex.EncodeToString(secBytes)
+			_, _ = DB.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('jwt_secret', ?)", newSecretHex)
+			log.Println("[SECURITY] Generated new unique persistent 64-byte HMAC secret key in SQLite settings.")
+		}
+	}
+
+	// Seed SuperAdmin account on first-time git clone / initial installation
+	var userCount int
+	_ = DB.QueryRow("SELECT COUNT(*) FROM users").Scan(&userCount)
+	if userCount == 0 {
+		initialAdminPass := os.Getenv("INITIAL_ADMIN_PASSWORD")
+		if initialAdminPass == "" {
+			initialAdminPass = GenerateSecureRandomPassword(14)
+		}
+
+		hashBytes, err := bcrypt.GenerateFromPassword([]byte(initialAdminPass), 12)
+		if err != nil {
+			log.Fatalf("Failed to generate BCrypt hash for superadmin: %v", err)
+		}
+
+		_, err = DB.Exec(`
+			INSERT INTO users (username, password_hash, full_name, email, role, status)
+			VALUES ('admin', ?, 'Trưởng Quản Trị Hệ Thống (Super Admin)', 'admin@aawaf.enterprise', 'superadmin', 'active')
+		`, string(hashBytes))
+
+		if err == nil {
+			banner := fmt.Sprintf(`
+╔════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║                   🛡️  aaWAF ENTERPRISE — THIẾT LẬP TÀI KHOẢN BAN ĐẦU (FIRST BOOT)                  ║
+╠════════════════════════════════════════════════════════════════════════════════════════════════════╣
+║  Hệ thống phát hiện lần đầu triển khai sau khi clone repository.                                   ║
+║  Tài khoản Quản trị Tối cao (SuperAdmin) đã được cấp phát tự động an toàn với chuẩn BCrypt:         ║
+║                                                                                                    ║
+║    👉 Tên đăng nhập (Username): admin                                                              ║
+║    👉 Mật khẩu khởi tạo:        %s                                                 ║
+║    👉 Vai trò phân quyền:       superadmin (Toàn quyền quản trị, bảo mật & điều hành)              ║
+║    👉 Bảng điều khiển Console:  http://localhost:5173                                              ║
+║                                                                                                    ║
+║  ⚠️  HƯỚNG DẪN TIẾP THEO:                                                                          ║
+║    1. Đăng nhập vào hệ thống bằng tài khoản admin trên.                                            ║
+║    2. Tại mục "Quản Lý Người Dùng & Phân Quyền", bạn có thể tạo thêm các tài khoản SecOps Analyst  ║
+║       hoặc Auditor để phân quyền cho đội ngũ kỹ thuật.                                             ║
+║    3. Hãy đổi mật khẩu sau lần đăng nhập đầu tiên hoặc lưu vào password manager an toàn.           ║
+╚════════════════════════════════════════════════════════════════════════════════════════════════════╝
+`, initialAdminPass)
+			fmt.Print(banner)
+
+			// Also persist initial credentials to file for headless/docker-detached environments
+			credFilePath := filepath.Join(dir, "INITIAL_ADMIN_CREDENTIALS.txt")
+			_ = os.WriteFile(credFilePath, []byte(fmt.Sprintf("aaWAF Enterprise Initial Credentials:\nUsername: admin\nPassword: %s\nRole: superadmin\nGeneratedAt: %s\n", initialAdminPass, time.Now().Format(time.RFC3339))), 0600)
+		}
+	}
 
 	// Seed default protected site if empty
 	var siteCount int
@@ -185,12 +424,8 @@ func InitDB(dbPath string) {
 	if siteCount == 0 {
 		_, _ = DB.Exec(`
 			INSERT INTO protected_sites (name, domain, upstream_target, port, ssl_enabled, waf_mode, status, valid_requests, total_requests)
-			VALUES ('Demo Web Application', '192.168.246.100', 'protected-app:80', 80, 1, 'prevention', 'active', 5420, 5420)
+			VALUES ('Demo Web Application', '192.168.246.100', 'protected-app:80', 80, 1, 'prevention', 'active', 0, 0)
 		`)
-	} else {
-		// Ensure existing sites have baseline request counters so reload doesn't reset to 0 or dashes
-		_, _ = DB.Exec("UPDATE protected_sites SET valid_requests = 5420, total_requests = 5420 + (SELECT COUNT(*) FROM attack_logs WHERE target_host LIKE '%192.168.246.100%') WHERE id = 1 AND (valid_requests IS NULL OR valid_requests = 0)")
-		_, _ = DB.Exec("UPDATE protected_sites SET valid_requests = 850, total_requests = 850 + (SELECT COUNT(*) FROM attack_logs WHERE target_host LIKE '%aimung.com%') WHERE id = 4 AND (valid_requests IS NULL OR valid_requests = 0)")
 	}
 
 	// Seed default custom rules if empty

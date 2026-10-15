@@ -22,6 +22,7 @@ function getAuthHeaders() {
 
 export async function apiGet(path) {
   const res = await fetch(`${API_BASE}${path}`, {
+    credentials: 'include',
     headers: {
       ...getAuthHeaders(),
     },
@@ -38,6 +39,7 @@ export async function apiSend(path, method, body) {
   };
   const res = await fetch(`${API_BASE}${path}`, {
     method,
+    credentials: 'include',
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -114,4 +116,68 @@ export const wafApi = {
   settingsDiagnostics: () => apiGet('/settings/diagnostics'),
   reloadWafEngines: () => apiSend('/settings/reload-engines', 'POST'),
   testAdminWhitelist: (ip) => apiSend('/settings/test-whitelist', 'POST', { ip }),
+  logStorageStats: () => apiGet('/logs/storage-stats'),
+  pruneLogs: (days) => apiSend('/logs/prune', 'POST', days ? { days } : {}),
+  archiveLogsNow: () => apiSend('/logs/archive-now', 'POST'),
+  logArchives: () => apiGet('/logs/archives'),
+  downloadArchiveUrl: (filename) => `${API_BASE}/logs/archives/${encodeURIComponent(filename)}`,
+  clearAllLogs: () => apiSend('/logs/clear-all', 'POST'),
+  // Auth, Captcha, QR Auth & RBAC
+  authCaptcha: () => apiGet('/auth/captcha'),
+  authQRGenerate: () => apiGet('/auth/qr/generate'),
+  authQRStatus: (ticket) => apiGet(`/auth/qr/status?ticket=${encodeURIComponent(ticket)}`),
+  authQRApprove: (ticket, role, matchCode = 0, securityPin = '888999') =>
+    apiSend('/auth/qr/approve', 'POST', {
+      ticket_id: ticket,
+      role,
+      match_code: matchCode,
+      security_pin: securityPin,
+    }),
+  getUsers: () => apiGet('/users'),
+  createUser: (payload) => apiSend('/users', 'POST', payload),
+  updateUser: (id, payload) => apiSend(`/users/${id}`, 'PUT', payload),
+  deleteUser: (id) => apiSend(`/users/${id}`, 'DELETE'),
+  // 2FA TOTP (Google Authenticator / Microsoft Authenticator)
+  get2FAStatus: () => apiGet('/auth/2fa/status'),
+  setup2FA: () => apiGet('/auth/2fa/setup'),
+  enable2FA: (secret, code) => apiSend('/auth/2fa/enable', 'POST', { secret, code }),
+  disable2FA: () => apiSend('/auth/2fa/disable', 'POST', {}),
+  // Rule Exclusions (False-Positive Suppressor)
+  ruleExclusions: () => apiGet('/rule-exclusions'),
+  addRuleExclusion: (payload) => apiSend('/rule-exclusions', 'POST', payload),
+  deleteRuleExclusion: (id) => apiSend(`/rule-exclusions/${id}`, 'DELETE'),
+  toggleRuleExclusion: (id) => apiSend(`/rule-exclusions/${id}/toggle`, 'POST'),
+  // Rate Limiting & Anti-Brute Force
+  rateLimitRules: () => apiGet('/rate-limit-rules'),
+  addRateLimitRule: (payload) => apiSend('/rate-limit-rules', 'POST', payload),
+  deleteRateLimitRule: (id) => apiSend(`/rate-limit-rules/${id}`, 'DELETE'),
+  toggleRateLimitRule: (id) => apiSend(`/rate-limit-rules/${id}/toggle`, 'POST'),
+  // External SIEM / SOC Forwarder
+  siemConfig: () => apiGet('/siem-config'),
+  saveSiemConfig: (payload) => apiSend('/siem-config', 'POST', payload),
+  testSiemConfig: (payload) => apiSend('/siem-config/test', 'POST', payload),
+  // Let's Encrypt ACME Auto SSL & Custom SSL Upload
+  issueAcmeSSL: (siteId) => apiSend(`/sites/${siteId}/issue-acme`, 'POST'),
+  uploadCustomSSL: (siteId, certPem, keyPem) => apiSend(`/sites/${siteId}/ssl/upload`, 'POST', { cert_pem: certPem, key_pem: keyPem }),
+  // Admin Audit Trail (ISO 27001 / SOC 2 Compliance)
+  getAuditLogs: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiGet(`/audit/logs${q ? '?' + q : ''}`);
+  },
+  getAuditStats: () => apiGet('/audit/stats'),
+  exportAuditLogsUrl: (format = 'csv') => `${API_BASE}/audit/export?format=${format}`,
+  // Executive Security Assessment & PDF Print Report
+  getExecutiveSummaryReport: () => apiGet('/reports/executive-summary'),
+  // Multi-Channel Webhook Dispatcher (Discord / Slack)
+  getWebhooks: () => apiGet('/webhooks'),
+  saveWebhooks: (payload) => apiSend('/webhooks', 'POST', payload),
+  testDiscordWebhook: (webhook_url) => apiSend('/webhooks/test-discord', 'POST', { webhook_url }),
+  testSlackWebhook: (webhook_url) => apiSend('/webhooks/test-slack', 'POST', { webhook_url }),
+  // Geo-Fencing (Country Access Control)
+  getGeoRules: () => apiGet('/geo-rules'),
+  addGeoRule: (payload) => apiSend('/geo-rules', 'POST', payload),
+  deleteGeoRule: (id) => apiSend(`/geo-rules/${id}`, 'DELETE'),
+  toggleGeoRule: (id) => apiSend(`/geo-rules/${id}/toggle`, 'POST'),
+  simulateGeofence: (country = 'CN') => apiSend(`/simulate-attack?type=geofence&country=${encodeURIComponent(country)}`, 'POST'),
 };
+

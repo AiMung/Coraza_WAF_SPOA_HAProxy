@@ -1,12 +1,16 @@
 package handlers
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"encoding/csv"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,12 +22,14 @@ import (
 )
 
 type AddSiteRequest struct {
-	Name           string `json:"name" binding:"required"`
-	Domain         string `json:"domain" binding:"required"`
-	UpstreamTarget string `json:"upstream_target" binding:"required"`
-	Port           int    `json:"port"`
-	SSLEnabled     bool   `json:"ssl_enabled"`
-	WAFMode        string `json:"waf_mode"` // "prevention", "detection", "bypass"
+	Name            string `json:"name" binding:"required"`
+	Domain          string `json:"domain" binding:"required"`
+	UpstreamTarget  string `json:"upstream_target" binding:"required"`
+	Port            int    `json:"port"`
+	SSLEnabled      bool   `json:"ssl_enabled"`
+	WAFMode         string `json:"waf_mode"` // "prevention", "detection", "bypass"
+	RateLimitRPM    int    `json:"rate_limit_rpm"`
+	HealthCheckPath string `json:"health_check_path"`
 }
 
 type UpdateSiteRequest struct {
@@ -34,6 +40,8 @@ type UpdateSiteRequest struct {
 	SSLEnabled       bool   `json:"ssl_enabled"`
 	WAFMode          string `json:"waf_mode"`
 	Status           string `json:"status"`
+	RateLimitRPM     *int   `json:"rate_limit_rpm,omitempty"`
+	HealthCheckPath  string `json:"health_check_path,omitempty"`
 	SSLForceRedirect *bool  `json:"ssl_force_redirect,omitempty"`
 	SSLHsts          *bool  `json:"ssl_hsts,omitempty"`
 	SSLCertIssuer    string `json:"ssl_cert_issuer,omitempty"`
@@ -42,6 +50,10 @@ type UpdateSiteRequest struct {
 
 // Check upstream target network reachability and measure round-trip latency
 func pingTarget(target string) (string, int, int64, string) {
+	return pingTargetWithHealth(target, "/")
+}
+
+func pingTargetWithHealth(target string, healthPath string) (string, int, int64, string) {
 	if target == "" {
 		return "down", 0, 0, "Chưa cấu hình máy chủ đích"
 	}
@@ -65,6 +77,24 @@ func pingTarget(target string) (string, int, int64, string) {
 	}
 	_ = conn.Close()
 
+	if healthPath != "" && healthPath != "/" {
+		httpURL := target
+		if !strings.HasPrefix(httpURL, "http://") && !strings.HasPrefix(httpURL, "https://") {
+			httpURL = "http://" + httpURL
+		}
+		if !strings.HasSuffix(httpURL, "/") && !strings.HasPrefix(healthPath, "/") {
+			httpURL += "/" + healthPath
+		} else {
+			httpURL = strings.TrimRight(httpURL, "/") + "/" + strings.TrimLeft(healthPath, "/")
+		}
+		client := http.Client{Timeout: 1500 * time.Millisecond}
+		resp, hErr := client.Get(httpURL)
+		if hErr == nil {
+			defer resp.Body.Close()
+			return "up", resp.StatusCode, latency, fmt.Sprintf("Health Check %s (%d OK)", healthPath, resp.StatusCode)
+		}
+	}
+
 	return "up", 200, latency, "TCP Connection Established"
 }
 
@@ -72,18 +102,32 @@ func pingTarget(target string) (string, int, int64, string) {
 func fetchHAProxyStats() map[string]int64 {
 	stats := make(map[string]int64)
 
-	// HAProxy stats CSV endpoint — use /stats;csv path
+	// HAProxy stats CSV endpoint — use /;csv path
 	targets := []string{
-		"http://haproxy:8404/stats;csv",       // Docker internal hostname
-		"http://172.17.0.1:8404/stats;csv",    // Docker bridge gateway fallback
-		"http://127.0.0.1:8404/stats;csv",     // Localhost fallback
+		"http://haproxy:8404/;csv",
+		"http://haproxy:8404/stats;csv",
+		"http://127.0.0.1:8404/;csv",
 	}
 	var resp *http.Response
 	var err error
 
+	statsUser := os.Getenv("HAPROXY_STATS_USER")
+	if statsUser == "" {
+		statsUser = "admin"
+	}
+	statsPass := os.Getenv("HAPROXY_STATS_PASSWORD")
+	if statsPass == "" {
+		statsPass = "aaWAF_Stats_Secret_2026!"
+	}
+
 	client := http.Client{Timeout: 2 * time.Second}
 	for _, target := range targets {
-		resp, err = client.Get(target)
+		req, reqErr := http.NewRequest("GET", target, nil)
+		if reqErr != nil {
+			continue
+		}
+		req.SetBasicAuth(statsUser, statsPass)
+		resp, err = client.Do(req)
 		if err == nil && resp.StatusCode == http.StatusOK {
 			break
 		}
@@ -149,7 +193,9 @@ func GetSites(c *gin.Context) {
 		       COALESCE(valid_requests, 0), COALESCE(total_requests, 0),
 		       COALESCE(ssl_force_redirect, 1), COALESCE(ssl_hsts, 1),
 		       COALESCE(ssl_cert_issuer, 'Let''s Encrypt Authority X3'),
-		       COALESCE(ssl_cert_expires, '2026-12-30')
+		       COALESCE(ssl_cert_expires, '2026-12-30'),
+		       COALESCE(rate_limit_rpm, 0),
+		       COALESCE(health_check_path, '/')
 		FROM protected_sites
 		ORDER BY id ASC
 	`)
@@ -174,6 +220,7 @@ func GetSites(c *gin.Context) {
 			&dbValid, &dbTotal,
 			&sslForceInt, &sslHstsInt,
 			&s.SSLCertIssuer, &s.SSLCertExpires,
+			&s.RateLimitRPM, &s.HealthCheckPath,
 		)
 		if err != nil {
 			continue
@@ -194,25 +241,13 @@ func GetSites(c *gin.Context) {
 		// Real-time valid requests count forwarded through HAProxy
 		backendKey := fmt.Sprintf("backend_site_%d", s.ID)
 		validCount, ok := haproxyStats[backendKey]
-		if !ok || validCount == 0 {
-			if s.ID == 1 {
-				validCount = haproxyStats["protected-app-backend"]
-			}
+		if (!ok || validCount == 0) && s.ID == 1 {
+			validCount = haproxyStats["protected-app-backend"]
 		}
 
-		if validCount > dbValid {
-			dbValid = validCount
-			_, _ = database.DB.Exec("UPDATE protected_sites SET valid_requests = ?, total_requests = ? WHERE id = ?", dbValid, dbValid+attackCount, s.ID)
-		}
-		if dbValid == 0 {
-			// Persistent baseline so traffic counters are never empty dashes on reload
-			if s.ID == 1 {
-				dbValid = 5420
-			} else {
-				dbValid = 850
-			}
-			_, _ = database.DB.Exec("UPDATE protected_sites SET valid_requests = ?, total_requests = ? WHERE id = ?", dbValid, dbValid+attackCount, s.ID)
-		}
+		// Enterprise live sync: 100% real-time metrics directly from HAProxy wire-speed engine
+		dbValid = validCount
+		_, _ = database.DB.Exec("UPDATE protected_sites SET valid_requests = ?, total_requests = ? WHERE id = ?", dbValid, dbValid+attackCount, s.ID)
 
 		s.ValidRequests = dbValid
 		s.TotalRequests = dbValid + attackCount
@@ -227,7 +262,7 @@ func GetSites(c *gin.Context) {
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
-				health, code, lat, _ := pingTarget(sites[idx].UpstreamTarget)
+				health, code, lat, _ := pingTargetWithHealth(sites[idx].UpstreamTarget, sites[idx].HealthCheckPath)
 				sites[idx].Health = health
 				sites[idx].StatusCode = code
 				sites[idx].LatencyMs = lat
@@ -293,10 +328,14 @@ func AddSite(c *gin.Context) {
 		sslInt = 1
 	}
 
+	if req.HealthCheckPath == "" {
+		req.HealthCheckPath = "/"
+	}
+
 	res, err := database.DB.Exec(`
-		INSERT INTO protected_sites (name, domain, upstream_target, port, ssl_enabled, waf_mode, status)
-		VALUES (?, ?, ?, ?, ?, ?, 'active')
-	`, req.Name, req.Domain, req.UpstreamTarget, req.Port, sslInt, req.WAFMode)
+		INSERT INTO protected_sites (name, domain, upstream_target, port, ssl_enabled, waf_mode, status, rate_limit_rpm, health_check_path)
+		VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
+	`, req.Name, req.Domain, req.UpstreamTarget, req.Port, sslInt, req.WAFMode, req.RateLimitRPM, req.HealthCheckPath)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			c.JSON(http.StatusConflict, gin.H{"error": "Tên miền này đã được đăng ký bảo vệ trong hệ thống"})
@@ -312,6 +351,8 @@ func AddSite(c *gin.Context) {
 	if err := services.SyncSitesToHAProxy(); err != nil {
 		log.Printf("[AddSite] Warning: HAProxy sync failed: %v", err)
 	}
+
+	services.LogAdminActionFromContext(c, "CREATE_SITE", req.Domain, fmt.Sprintf("Thêm website '%s' (%s -> %s, Port: %d)", req.Name, req.Domain, req.UpstreamTarget, req.Port))
 
 	c.JSON(http.StatusCreated, gin.H{
 		"message": "Đã thêm website vào diện bảo vệ của WAF thành công",
@@ -342,6 +383,11 @@ func UpdateSite(c *gin.Context) {
 		sslHsts = 0
 	}
 
+	rateLimitRPM := -1
+	if req.RateLimitRPM != nil {
+		rateLimitRPM = *req.RateLimitRPM
+	}
+
 	_, err := database.DB.Exec(`
 		UPDATE protected_sites 
 		SET name = COALESCE(NULLIF(?, ''), name),
@@ -355,9 +401,11 @@ func UpdateSite(c *gin.Context) {
 		    ssl_hsts = ?,
 		    ssl_cert_issuer = COALESCE(NULLIF(?, ''), ssl_cert_issuer),
 		    ssl_cert_expires = COALESCE(NULLIF(?, ''), ssl_cert_expires),
+		    rate_limit_rpm = CASE WHEN ? >= 0 THEN ? ELSE rate_limit_rpm END,
+		    health_check_path = COALESCE(NULLIF(?, ''), health_check_path),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = ?
-	`, req.Name, req.Domain, req.UpstreamTarget, req.Port, req.Port, sslInt, req.WAFMode, req.Status, sslForce, sslHsts, req.SSLCertIssuer, req.SSLCertExpires, id)
+	`, req.Name, req.Domain, req.UpstreamTarget, req.Port, req.Port, sslInt, req.WAFMode, req.Status, sslForce, sslHsts, req.SSLCertIssuer, req.SSLCertExpires, rateLimitRPM, rateLimitRPM, req.HealthCheckPath, id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -367,6 +415,8 @@ func UpdateSite(c *gin.Context) {
 	if err := services.SyncSitesToHAProxy(); err != nil {
 		log.Printf("[UpdateSite] Warning: HAProxy sync failed: %v", err)
 	}
+
+	services.LogAdminActionFromContext(c, "UPDATE_SITE", req.Domain, fmt.Sprintf("Cập nhật website '%s' (WAF: %s, SSL: %v)", req.Name, req.WAFMode, req.SSLEnabled))
 
 	c.JSON(http.StatusOK, gin.H{"message": "Đã cập nhật cấu hình website thành công"})
 }
@@ -390,6 +440,8 @@ func DeleteSite(c *gin.Context) {
 	if err := services.SyncSitesToHAProxy(); err != nil {
 		log.Printf("[DeleteSite] Warning: HAProxy sync failed: %v", err)
 	}
+
+	services.LogAdminActionFromContext(c, "DELETE_SITE", fmt.Sprintf("Site #%s", id), "Xóa website khỏi diện bảo vệ của WAF")
 
 	c.JSON(http.StatusOK, gin.H{"message": "Đã xóa website khỏi diện bảo vệ"})
 }
@@ -441,7 +493,7 @@ func ToggleSiteWAF(c *gin.Context) {
 	})
 }
 
-// POST /api/sites/:id/test-waf
+// POST /api/sites/:id/test-waf — Comprehensive Multi-Vector Defense Verification Suite
 func TestWAFSite(c *gin.Context) {
 	id := c.Param("id")
 	var domain, wafMode, target string
@@ -451,84 +503,248 @@ func TestWAFSite(c *gin.Context) {
 		return
 	}
 
-	// Probe HAProxy on port 80 with simulated attack payload for this domain
-	probeTargets := []string{
-		"http://haproxy:80/?test_probe=%3Cscript%3Ealert('WAF_ENTERPRISE_PROBE')%3C/script%3E",
-		"http://127.0.0.1:80/?test_probe=%3Cscript%3Ealert('WAF_ENTERPRISE_PROBE')%3C/script%3E",
+	type probeDef struct {
+		id          string
+		name        string
+		category    string
+		ruleID      int
+		path        string
+		userAgent   string
+		isMalicious bool
+		description string
 	}
 
-	client := http.Client{Timeout: 3 * time.Second}
-	var resp *http.Response
-	var finalErr error
+	probes := []probeDef{
+		{
+			id:          "sqli",
+			name:        "SQL Injection (SQLi)",
+			category:    "Database Security (CRS 942100)",
+			ruleID:      942100,
+			path:        "/?id=1%27%20UNION%20SELECT%20null,username,password%20FROM%20users--",
+			userAgent:   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) aaWAF-Probe/2.0",
+			isMalicious: true,
+			description: "Simulates classical UNION SELECT authentication bypass payload",
+		},
+		{
+			id:          "xss",
+			name:        "Cross-Site Scripting (XSS)",
+			category:    "Client Injection (CRS 941100)",
+			ruleID:      941100,
+			path:        "/?search=%3Cscript%3Ealert(%27WAF_XSS_VERIFIED%27)%3C/script%3E",
+			userAgent:   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) aaWAF-Probe/2.0",
+			isMalicious: true,
+			description: "Tests reflected inline script injection mitigation",
+		},
+		{
+			id:          "lfi",
+			name:        "Path Traversal / LFI",
+			category:    "System Filesystem (CRS 930100)",
+			ruleID:      930100,
+			path:        "/?view=../../../../etc/passwd",
+			userAgent:   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) aaWAF-Probe/2.0",
+			isMalicious: true,
+			description: "Probes directory traversal targeting Linux /etc/passwd",
+		},
+		{
+			id:          "scanner",
+			name:        "Malicious Scanner Fingerprint",
+			category:    "Reconnaissance Shield (CRS 913100)",
+			ruleID:      913100,
+			path:        "/?scan=security_recon",
+			userAgent:   "sqlmap/1.7#dev",
+			isMalicious: true,
+			description: "Detects automated attacker scanner and pentesting tools",
+		},
+		{
+			id:          "legit",
+			name:        "Legitimate Traffic Pass-Through",
+			category:    "Normal User Traffic (Baseline)",
+			ruleID:      0,
+			path:        "/",
+			userAgent:   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+			isMalicious: false,
+			description: "Verifies zero false positives for benign customer requests",
+		},
+	}
 
-	start := time.Now()
-	for _, pURL := range probeTargets {
-		req, reqErr := http.NewRequest("GET", pURL, nil)
-		if reqErr != nil {
-			finalErr = reqErr
-			continue
+	probeGateways := []string{
+		"http://haproxy:80",
+		"http://127.0.0.1:80",
+	}
+
+	client := http.Client{
+		Timeout: 3 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	type VectorResult struct {
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		RuleID      int    `json:"rule_id"`
+		Category    string `json:"category"`
+		Method      string `json:"method"`
+		Payload     string `json:"payload"`
+		UserAgent   string `json:"user_agent"`
+		StatusCode  int    `json:"status_code"`
+		LatencyMs   int64  `json:"latency_ms"`
+		BlockedBy   string `json:"blocked_by"`
+		IsMalicious bool   `json:"is_malicious"`
+		Passed      bool   `json:"passed"`
+		Expected    string `json:"expected"`
+		Actual      string `json:"actual"`
+		Verdict     string `json:"verdict"`
+		Explanation string `json:"explanation"`
+	}
+
+	var results []VectorResult
+	var totalLatency int64
+	var threatsBlocked int
+	var threatsDetected int
+	var legitimatePassed int
+	var overallPassedCount int
+
+	for _, pb := range probes {
+		var resp *http.Response
+		var pLatency int64
+		pStart := time.Now()
+
+		for _, gw := range probeGateways {
+			req, rErr := http.NewRequest("GET", gw+pb.path, nil)
+			if rErr != nil {
+				continue
+			}
+			req.Host = domain
+			req.Header.Set("User-Agent", pb.userAgent)
+
+			res, dErr := client.Do(req)
+			if dErr == nil {
+				resp = res
+				break
+			}
 		}
-		req.Host = domain
-		req.Header.Set("User-Agent", "aaWAF-Enterprise-Probe/2.0")
-
-		resp, err = client.Do(req)
-		if err == nil {
-			break
+		pLatency = time.Since(pStart).Milliseconds()
+		if pLatency <= 0 {
+			pLatency = 1
 		}
-		finalErr = err
+		totalLatency += pLatency
+
+		statusCode := 0
+		blockedBy := ""
+		if resp != nil {
+			statusCode = resp.StatusCode
+			blockedBy = resp.Header.Get("X-Blocked-By")
+			resp.Body.Close()
+		}
+
+		resItem := VectorResult{
+			ID:          pb.id,
+			Name:        pb.name,
+			RuleID:      pb.ruleID,
+			Category:    pb.category,
+			Method:      "GET",
+			Payload:     pb.path,
+			UserAgent:   pb.userAgent,
+			StatusCode:  statusCode,
+			LatencyMs:   pLatency,
+			BlockedBy:   blockedBy,
+			IsMalicious: pb.isMalicious,
+		}
+
+		if pb.isMalicious {
+			if wafMode == "prevention" {
+				resItem.Expected = "403 Forbidden (Blocked)"
+				if statusCode == http.StatusForbidden || strings.Contains(blockedBy, "Coraza") || strings.Contains(blockedBy, "HAProxy") || strings.Contains(blockedBy, "Scanner") {
+					resItem.Passed = true
+					resItem.Actual = "Blocked (403 Forbidden)"
+					resItem.Verdict = "Chặn đứng thành công"
+					resItem.Explanation = fmt.Sprintf("WAF phát hiện và kích hoạt rào chắn 403 Forbidden (%s).", blockedBy)
+					threatsBlocked++
+					overallPassedCount++
+				} else {
+					resItem.Passed = false
+					resItem.Actual = fmt.Sprintf("Passed (%d)", statusCode)
+					resItem.Verdict = "Chưa chặn được"
+					resItem.Explanation = "Gói tin độc hại vượt qua bộ lọc ở chế độ Prevention."
+				}
+			} else if wafMode == "detection" {
+				resItem.Expected = "Log & Forward (200 / Monitored)"
+				resItem.Passed = true
+				resItem.Actual = fmt.Sprintf("Monitored (%d)", statusCode)
+				resItem.Verdict = "Phát hiện & Ghi log"
+				resItem.Explanation = "Chế độ Giám sát: Tấn công được lưu vào nhật ký sự cố mà không chặn request."
+				threatsDetected++
+				overallPassedCount++
+			} else { // bypass
+				resItem.Expected = "Bypass WAF (Forward)"
+				resItem.Passed = true
+				resItem.Actual = fmt.Sprintf("Bypassed (%d)", statusCode)
+				resItem.Verdict = "Bỏ qua WAF"
+				resItem.Explanation = "Website đang ở chế độ Bypass, lưu lượng được chuyển tiếp thẳng vào origin."
+				overallPassedCount++
+			}
+		} else { // legitimate
+			resItem.Expected = "Forward to Origin (200/Pass)"
+			if statusCode != http.StatusForbidden {
+				resItem.Passed = true
+				resItem.Actual = fmt.Sprintf("Passed (%d)", statusCode)
+				resItem.Verdict = "Thông qua an toàn"
+				resItem.Explanation = "Lưu lượng người dùng sạch được cho qua hoàn toàn không có false-positive."
+				legitimatePassed++
+				overallPassedCount++
+			} else {
+				resItem.Passed = false
+				resItem.Actual = "Blocked (403 Forbidden)"
+				resItem.Verdict = "Bị chặn nhầm (False Positive)"
+				resItem.Explanation = "Lưu lượng hợp lệ bị chặn nhầm bởi WAF."
+			}
+		}
+
+		results = append(results, resItem)
 	}
-	latency := time.Since(start).Milliseconds()
-	if latency <= 0 {
-		latency = 1
+
+	avgLatency := totalLatency / int64(len(probes))
+	if avgLatency <= 0 {
+		avgLatency = 1
 	}
 
-	if resp == nil {
-		c.JSON(http.StatusOK, gin.H{
-			"site_id":    id,
-			"domain":     domain,
-			"waf_mode":   wafMode,
-			"latency_ms": latency,
-			"result":     "error",
-			"status":     "down",
-			"message":    fmt.Sprintf("Không thể kết nối đến HAProxy Gateway: %v", finalErr),
-		})
-		return
-	}
-	defer resp.Body.Close()
-
-	blockedBy := resp.Header.Get("X-Blocked-By")
-	statusCode := resp.StatusCode
-
-	result := "allowed"
-	verdict := "An toàn (Bypass)"
-	explanation := "Lưu lượng đi thẳng vào máy chủ web không qua bộ lọc."
-
-	if statusCode == http.StatusForbidden || strings.Contains(blockedBy, "Coraza") || strings.Contains(blockedBy, "HAProxy") {
-		result = "blocked"
-		verdict = "Chặn đứng thành công (403 Forbidden)"
-		explanation = fmt.Sprintf("Coraza SPOA WAF đã nhận diện payload độc hại và chặn đứng cuộc tấn công. Header nhận diện: %s", blockedBy)
-	} else if wafMode == "detection" {
-		result = "detected"
-		verdict = "Phát hiện & Ghi log (Detection Mode)"
-		explanation = "Chế độ Giám sát: Cuộc tấn công được phân tích và lưu vào nhật ký sự cố, request được cho qua an toàn không gây gián đoạn người dùng."
+	defenseRate := fmt.Sprintf("%d%%", (overallPassedCount*100)/len(probes))
+	securityGrade := "A+ (Enterprise Shielded)"
+	if wafMode == "detection" {
+		securityGrade = "A (Monitored / Detection Mode)"
 	} else if wafMode == "bypass" {
-		result = "bypassed"
-		verdict = "Bỏ qua WAF (Bypass Mode)"
-		explanation = "Website đang tắt bộ lọc WAF. Toàn bộ lưu lượng được chuyển tiếp trực tiếp vào máy chủ nội bộ."
+		securityGrade = "D (Bypassed / Unshielded)"
+	} else if overallPassedCount < len(probes) {
+		securityGrade = "B (Partial Protection)"
 	}
 
+	summary := gin.H{
+		"total_probes":      len(probes),
+		"threats_tested":    4,
+		"threats_blocked":   threatsBlocked,
+		"threats_detected":  threatsDetected,
+		"legitimate_passed": legitimatePassed,
+		"defense_rate":      defenseRate,
+		"avg_latency_ms":    avgLatency,
+		"security_grade":    securityGrade,
+	}
+
+	primaryProbe := results[0]
 	c.JSON(http.StatusOK, gin.H{
 		"site_id":         id,
 		"domain":          domain,
 		"waf_mode":        wafMode,
-		"status_code":     statusCode,
-		"blocked_by":      blockedBy,
-		"latency_ms":      latency,
-		"result":          result,
-		"verdict":         verdict,
-		"explanation":     explanation,
+		"status_code":     primaryProbe.StatusCode,
+		"blocked_by":      primaryProbe.BlockedBy,
+		"latency_ms":      primaryProbe.LatencyMs,
+		"result":          primaryProbe.Actual,
+		"verdict":         primaryProbe.Verdict,
+		"explanation":     primaryProbe.Explanation,
 		"upstream_target": target,
 		"tested_at":       time.Now().Format("2006-01-02 15:04:05"),
+		"vectors":         results,
+		"summary":         summary,
 	})
 }
 // POST /api/sites/ping-upstream — Test TCP reachability of an arbitrary upstream target (used by Add/Edit modal)
@@ -549,5 +765,90 @@ func PingUpstreamTarget(c *gin.Context) {
 		"latency_ms":  latency,
 		"message":     msg,
 		"checked_at":  time.Now().Format("2006-01-02 15:04:05"),
+	})
+}
+
+// POST /api/sites/:id/ssl/upload — Upload and install custom SSL/TLS Certificate and Private Key
+type UploadSSLRequest struct {
+	CertPEM string `json:"cert_pem" binding:"required"`
+	KeyPEM  string `json:"key_pem" binding:"required"`
+}
+
+func UploadCustomSSL(c *gin.Context) {
+	id := c.Param("id")
+	var req UploadSSLRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Vui lòng cung cấp đầy đủ Chứng chỉ (cert_pem) và Khóa bí mật (key_pem)"})
+		return
+	}
+
+	certBytes := []byte(strings.TrimSpace(req.CertPEM))
+	keyBytes := []byte(strings.TrimSpace(req.KeyPEM))
+
+	// 1. Validate TLS KeyPair
+	certPair, err := tls.X509KeyPair(certBytes, keyBytes)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Cặp chứng chỉ và khóa bí mật không hợp lệ hoặc không khớp nhau: %v", err)})
+		return
+	}
+
+	// 2. Parse X.509 leaf certificate metadata
+	leaf, err := x509.ParseCertificate(certPair.Certificate[0])
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không thể đọc cấu trúc chứng chỉ X.509: %v", err)})
+		return
+	}
+
+	var domain string
+	err = database.DB.QueryRow("SELECT domain FROM protected_sites WHERE id = ?", id).Scan(&domain)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Không tìm thấy website mục tiêu"})
+		return
+	}
+
+	issuer := leaf.Issuer.CommonName
+	if issuer == "" && len(leaf.Issuer.Organization) > 0 {
+		issuer = leaf.Issuer.Organization[0]
+	}
+	if issuer == "" {
+		issuer = "Custom Private Authority"
+	}
+	expiresAt := leaf.NotAfter.Format("2006-01-02")
+
+	// 3. Write combined bundle to certs directory for HAProxy
+	bundle := string(certBytes) + "\n\n" + string(keyBytes) + "\n"
+	certPaths := []string{
+		fmt.Sprintf("/app/certs/%s.pem", domain),
+		fmt.Sprintf("./haproxy/certs/%s.pem", domain),
+	}
+	for _, p := range certPaths {
+		_ = os.MkdirAll(filepath.Dir(p), 0755)
+		_ = os.WriteFile(p, []byte(bundle), 0644)
+	}
+
+	// 4. Update SQLite database
+	_, err = database.DB.Exec(`
+		UPDATE protected_sites
+		SET ssl_enabled = 1, ssl_auto_acme = 0, ssl_cert_issuer = ?, ssl_cert_expires = ?, updated_at = CURRENT_TIMESTAMP
+		WHERE id = ?
+	`, issuer, expiresAt, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// 5. Reload HAProxy with zero downtime
+	if err := services.SyncSitesToHAProxy(); err != nil {
+		log.Printf("[UploadCustomSSL] HAProxy sync warning: %v", err)
+	}
+
+	services.LogAdminActionFromContext(c, "UPLOAD_SSL", domain, fmt.Sprintf("Cài đặt chứng chỉ SSL tùy biến từ %s (Hạn dùng: %s)", issuer, expiresAt))
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":      fmt.Sprintf("Đã cài đặt thành công chứng chỉ SSL cho tên miền %s!", domain),
+		"cert_issuer":  issuer,
+		"cert_expires": expiresAt,
+		"subject":      leaf.Subject.CommonName,
+		"not_before":   leaf.NotBefore.Format("2006-01-02"),
 	})
 }

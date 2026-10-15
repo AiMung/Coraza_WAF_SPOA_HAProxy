@@ -24,6 +24,32 @@ echo "║  API: $API_BASE                                      ║"
 echo "╚══════════════════════════════════════════════════════╝"
 echo ""
 
+# ─── Authentication Bootstrap: Obtain JWT Bearer Token ─────
+echo "━━━ Authentication Bootstrap: SuperAdmin Login ━━━"
+ADMIN_USER="${ADMIN_USER:-admin}"
+ADMIN_PASS="${ADMIN_PASS:-admin123}"
+
+LOGIN_RESP=$(command curl -s -X POST "$API_BASE/auth/login" \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASS\"}" 2>/dev/null)
+
+AUTH_TOKEN=$(echo "$LOGIN_RESP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))" 2>/dev/null)
+
+if [ -n "$AUTH_TOKEN" ]; then
+  pass "SuperAdmin authentication successful, JWT token obtained"
+else
+  fail "Failed to obtain JWT token from $API_BASE/auth/login"
+  echo "Response: $LOGIN_RESP"
+  exit 1
+fi
+
+# Wrap curl to automatically inject Bearer token for all API calls
+curl() {
+  command curl -H "Authorization: Bearer $AUTH_TOKEN" "$@"
+}
+
+echo ""
+
 # ─── Test 1: GET /api/stats ────────────────────────────────
 echo "━━━ Test 1: GET /api/stats ━━━"
 RESP=$(curl -s -w "\n%{http_code}" "$API_BASE/stats?range=30days&category=ip_rank" 2>/dev/null)
@@ -533,8 +559,182 @@ else
   fail "Settings backup returned HTTP $HTTP_CODE"
 fi
 
-echo ""
+# ─── Test 16: Log Retention & Storage Lifecycle Engine ────────
+echo "━━━ Test 16: Log Retention & Storage Lifecycle Engine ━━━"
+RESP=$(curl -s -w "\n%{http_code}" "$API_BASE/logs/storage-stats" 2>/dev/null)
+HTTP_CODE=$(echo "$RESP" | tail -n1)
+BODY=$(echo "$RESP" | sed '$d')
 
+if [ "$HTTP_CODE" = "200" ]; then
+  pass "Storage stats endpoint returns 200"
+  if echo "$BODY" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+assert 'db_size_mb' in d, 'Missing db_size_mb'
+assert 'audit_log_size_mb' in d, 'Missing audit_log_size_mb'
+assert 'total_logs' in d, 'Missing total_logs'
+assert 'retention_days' in d, 'Missing retention_days'
+print(f'  Storage metrics: DB={d[\"db_size_mb\"]}MB, AuditLog={d[\"audit_log_size_mb\"]}MB, TotalLogs={d[\"total_logs\"]}, Retention={d[\"retention_days\"]} days')
+" 2>/dev/null; then
+    pass "Storage metrics schema and values are valid"
+  else
+    fail "Storage stats payload invalid"
+  fi
+else
+  fail "Storage stats returned HTTP $HTTP_CODE"
+fi
+
+# Test manual prune endpoint
+RESP=$(curl -s -w "\n%{http_code}" -X POST "$API_BASE/logs/prune" \
+  -H "Content-Type: application/json" \
+  -d '{"days":30}' 2>/dev/null)
+HTTP_CODE=$(echo "$RESP" | tail -n1)
+BODY=$(echo "$RESP" | sed '$d')
+
+if [ "$HTTP_CODE" = "200" ]; then
+  pass "Manual log prune endpoint returns 200"
+  if echo "$BODY" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+assert d.get('success') == True, 'Expected success=True'
+assert 'deleted_count' in d, 'Missing deleted_count'
+print(f'  Prune result: deleted={d[\"deleted_count\"]} records, message={d.get(\"message\")}')
+" 2>/dev/null; then
+    pass "Log prune response payload is valid"
+  else
+    fail "Log prune response payload invalid"
+  fi
+else
+  fail "Log prune returned HTTP $HTTP_CODE"
+fi
+
+# ─── Test 17: Multi-Channel Webhook Dispatcher (Discord & Slack) ──
+echo "━━━ Test 17: Multi-Channel Webhook Dispatcher ━━━"
+RESP=$(curl -s -w "\n%{http_code}" "$API_BASE/webhooks" 2>/dev/null)
+HTTP_CODE=$(echo "$RESP" | tail -n1)
+BODY=$(echo "$RESP" | sed '$d')
+
+if [ "$HTTP_CODE" = "200" ]; then
+  pass "Get webhooks configuration returns 200"
+  if echo "$BODY" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+assert 'discord_url' in d, 'Missing discord_url'
+assert 'slack_url' in d, 'Missing slack_url'
+print(f'  Webhook config: DiscordEnabled={d.get(\"discord_enabled\")}, SlackEnabled={d.get(\"slack_enabled\")}')
+" 2>/dev/null; then
+    pass "Webhooks configuration schema is valid"
+  else
+    fail "Webhooks configuration schema invalid"
+  fi
+else
+  fail "Get webhooks returned HTTP $HTTP_CODE"
+fi
+
+# Test save webhooks configuration
+SAVE_RESP=$(curl -s -w "\n%{http_code}" -X POST "$API_BASE/webhooks" \
+  -H "Content-Type: application/json" \
+  -d '{"discord_url":"https://discord.com/api/webhooks/mock/test","discord_enabled":false,"slack_url":"https://hooks.example.com/services/mock/test","slack_enabled":false}' 2>/dev/null)
+SAVE_CODE=$(echo "$SAVE_RESP" | tail -n1)
+if [ "$SAVE_CODE" = "200" ]; then
+  pass "Save webhooks configuration returns 200"
+else
+  fail "Save webhooks configuration returned HTTP $SAVE_CODE"
+fi
+
+# ─── Test 18: Executive Summary Report (Audit Ready) ──────────
+echo "━━━ Test 18: Executive Summary Report (Audit Ready) ━━━"
+RESP=$(curl -s -w "\n%{http_code}" "$API_BASE/reports/executive-summary" 2>/dev/null)
+HTTP_CODE=$(echo "$RESP" | tail -n1)
+BODY=$(echo "$RESP" | sed '$d')
+
+if [ "$HTTP_CODE" = "200" ]; then
+  pass "Executive summary report endpoint returns 200"
+  if echo "$BODY" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+assert 'security_grade' in d, 'Missing security_grade'
+assert 'summary' in d, 'Missing summary'
+assert 'protected_sites' in d, 'Missing protected_sites'
+print(f'  Executive Report: Grade={d.get(\"security_grade\")}, ProtectedSites={len(d.get(\"protected_sites\", []))}')
+" 2>/dev/null; then
+    pass "Executive report payload structure is audit-compliant"
+  else
+    fail "Executive report payload structure invalid"
+  fi
+else
+  fail "Executive report returned HTTP $HTTP_CODE"
+fi
+
+# ─── Test 19: Geo-Fencing Policy Management & Enforcement ─────
+echo "━━━ Test 19: Geo-Fencing Policy Management & Enforcement ━━━"
+RESP=$(curl -s -w "\n%{http_code}" "$API_BASE/geo-rules" 2>/dev/null)
+HTTP_CODE=$(echo "$RESP" | tail -n1)
+BODY=$(echo "$RESP" | sed '$d')
+
+if [ "$HTTP_CODE" = "200" ]; then
+  pass "Get geo-fencing rules returns 200"
+  if echo "$BODY" | python3 -c "
+import json,sys
+rules = json.load(sys.stdin)
+assert isinstance(rules, list), 'Expected array of geo rules'
+assert len(rules) >= 3, f'Expected at least 3 default geo rules, got {len(rules)}'
+countries = [r['country_code'] for r in rules]
+print(f'  Active Geo-Rules: {len(rules)} ({countries})')
+" 2>/dev/null; then
+    pass "Default geo-rules seeded and valid (KP, IR, SY)"
+  else
+    fail "Default geo-rules payload structure invalid"
+  fi
+else
+  fail "Get geo-rules returned HTTP $HTTP_CODE"
+fi
+
+# Add temporary test rule for US
+ADD_RESP=$(curl -s -w "\n%{http_code}" -X POST "$API_BASE/geo-rules" \
+  -H "Content-Type: application/json" \
+  -d '{"country_code":"FR","country_name":"France","action":"block","site_domain":"*"}' 2>/dev/null)
+ADD_CODE=$(echo "$ADD_RESP" | tail -n1)
+ADD_BODY=$(echo "$ADD_RESP" | sed '$d')
+
+RULE_ID=""
+if [ "$ADD_CODE" = "201" ] || [ "$ADD_CODE" = "200" ]; then
+  pass "Add new geo rule returns 200/201"
+  RULE_ID=$(echo "$ADD_BODY" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id', ''))" 2>/dev/null)
+else
+  fail "Add new geo rule returned HTTP $ADD_CODE"
+fi
+
+if [ -n "$RULE_ID" ]; then
+  # Toggle rule
+  TOGGLE_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$API_BASE/geo-rules/$RULE_ID/toggle" 2>/dev/null)
+  if [ "$TOGGLE_CODE" = "200" ]; then
+    pass "Toggle geo rule status returns 200"
+  else
+    fail "Toggle geo rule returned HTTP $TOGGLE_CODE"
+  fi
+
+  # Delete test rule
+  DEL_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "$API_BASE/geo-rules/$RULE_ID" 2>/dev/null)
+  if [ "$DEL_CODE" = "200" ]; then
+    pass "Delete geo rule returns 200"
+  else
+    fail "Delete geo rule returned HTTP $DEL_CODE"
+  fi
+fi
+
+# Test Geofence Attack Simulation
+SIM_RESP=$(curl -s -w "\n%{http_code}" -X POST "$API_BASE/simulate" \
+  -H "Content-Type: application/json" \
+  -d '{"attack_type":"geofence"}' 2>/dev/null)
+SIM_CODE=$(echo "$SIM_RESP" | tail -n1)
+if [ "$SIM_CODE" = "200" ]; then
+  pass "Simulate geofence attack returns 200"
+else
+  fail "Simulate geofence attack returned HTTP $SIM_CODE"
+fi
+
+echo ""
 
 # ─── Summary ──────────────────────────────────────────────────
 echo "╔══════════════════════════════════════════════════════╗"

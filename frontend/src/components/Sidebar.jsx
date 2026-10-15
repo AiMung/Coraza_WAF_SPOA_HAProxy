@@ -1,13 +1,22 @@
 import React from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useModal } from '../context/ModalContext';
 
 export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
   const { t } = useLanguage();
   const { logout } = useAuth();
+  const modal = useModal();
 
-  const handleLogout = () => {
-    if (window.confirm(t('login_logout_confirm') || 'Bạn có chắc chắn muốn đăng xuất?')) {
+  const handleLogout = async () => {
+    const ok = await modal.confirm({
+      title: t('login_logout_title') || 'Xác Nhận Đăng Xuất',
+      message: t('login_logout_confirm') || 'Bạn có chắc chắn muốn kết thúc phiên làm việc quản trị?',
+      confirmText: t('btn_logout') || 'Đăng Xuất',
+      cancelText: t('btn_cancel') || 'Hủy Bỏ',
+      variant: 'warning',
+    });
+    if (ok) {
       logout();
     }
   };

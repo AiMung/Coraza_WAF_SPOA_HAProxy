@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"waf-backend/database"
 	"waf-backend/handlers"
 	"waf-backend/services"
@@ -24,8 +25,9 @@ func main() {
 		auditLogPath = "/var/log/coraza/audit.log"
 	}
 
-	// 1. Initialize SQLite Database
+	// 1. Initialize SQLite Database & Security Subsystems
 	database.InitDB(dbPath)
+	handlers.InitAuthSecurity()
 
 	// 2. Load Configuration & Start Interactive Telegram Bot
 	services.LoadTelegramConfig()
@@ -54,31 +56,99 @@ func main() {
 	// 8. Start HAProxy Syslog UDP Ingestion Engine in background (:5140)
 	services.StartHAProxySyslogListener(":5140")
 
-	// 9. Setup Gin Router
+	// 9. Start Log Retention & Storage Protection Daemon in background
+	services.StartLogRetentionDaemon(dbPath, auditLogPath)
+
+	// 10. Initialize Enterprise Extensions (Offline GeoIP, SIEM, Rate Limit, Exclusions, Webhooks, Geo-Fencing)
+	services.InitOfflineGeoIP()
+	services.SeedDefaultGeoRules()
+	_ = services.SyncGeoRulesToHAProxy()
+	services.InitSIEMForwarder()
+	services.LoadRateLimitRules()
+	services.LoadWebhookConfig()
+	_ = services.SyncRuleExclusionsToFile()
+
+	// 11. Setup Gin Router
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
 
-	// CORS Setup
-	r.Use(cors.New(cors.Config{
-		AllowAllOrigins:  true,
-		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
-		ExposeHeaders:    []string{"Content-Length"},
-		AllowCredentials: true,
-	}))
+	// Robust, Secure CORS Configuration (RFC 6454 / W3C Compliant)
+	corsConfig := cors.DefaultConfig()
+	corsConfig.AllowCredentials = true
+	corsConfig.AllowMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+	corsConfig.AllowHeaders = []string{
+		"Origin", "Content-Type", "Accept", "Authorization",
+		"X-Requested-With", "X-Device-Fingerprint", "X-CSRF-Token",
+	}
+	corsConfig.ExposeHeaders = []string{"Content-Length", "Content-Disposition"}
+	corsConfig.AllowOriginFunc = func(origin string) bool {
+		if origin == "" {
+			return true
+		}
+		// Allow local development and standard ports
+		if strings.HasPrefix(origin, "http://localhost") ||
+			strings.HasPrefix(origin, "http://127.0.0.1") ||
+			strings.HasPrefix(origin, "https://localhost") ||
+			strings.HasPrefix(origin, "https://127.0.0.1") {
+			return true
+		}
+		// Allow local LAN IP ranges for management dashboard access
+		if strings.HasPrefix(origin, "http://192.168.") ||
+			strings.HasPrefix(origin, "http://10.") ||
+			strings.HasPrefix(origin, "http://172.") ||
+			strings.HasPrefix(origin, "https://192.168.") ||
+			strings.HasPrefix(origin, "https://10.") ||
+			strings.HasPrefix(origin, "https://172.") {
+			return true
+		}
+		// Allow custom origins from environment variable
+		if allowedEnv := os.Getenv("ALLOWED_ORIGINS"); allowedEnv != "" {
+			for _, allowed := range strings.Split(allowedEnv, ",") {
+				if strings.TrimSpace(allowed) == origin {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	r.Use(cors.New(corsConfig))
 
-	// API Routes (Protected by SecurityMiddleware)
+	// API Routes (Protected by SecurityMiddleware & AuthRequired RBAC)
 	api := r.Group("/api")
 	api.Use(handlers.SecurityMiddleware())
+	api.Use(handlers.AuthRequired())
 	{
 		// Authentication & Session Guard
 		api.POST("/auth/login", handlers.AdminLogin)
 		api.POST("/auth/logout", handlers.AdminLogout)
 		api.GET("/auth/me", handlers.AdminMe)
+		api.GET("/auth/captcha", handlers.GetCaptcha)
+		api.GET("/auth/qr/generate", handlers.GenerateQRTicket)
+		api.GET("/auth/qr/info", handlers.GetQRTicketInfo)
+		api.GET("/auth/qr/status", handlers.CheckQRTicketStatus)
+		api.POST("/auth/qr/approve", handlers.ApproveQRTicket)
+
+		// Two-Factor Authentication (2FA / TOTP Google Authenticator)
+		api.GET("/auth/2fa/status", handlers.Get2FAStatus)
+		api.GET("/auth/2fa/setup", handlers.Setup2FA)
+		api.POST("/auth/2fa/enable", handlers.Enable2FA)
+		api.POST("/auth/2fa/disable", handlers.Disable2FA)
+
+		// Granular RBAC User Management
+		api.GET("/users", handlers.GetUsers)
+		api.POST("/users", handlers.CreateUser)
+		api.PUT("/users/:id", handlers.UpdateUser)
+		api.DELETE("/users/:id", handlers.DeleteUser)
 
 		api.GET("/stats", handlers.GetStats)
 		api.GET("/logs", handlers.GetLogs)
 		api.GET("/logs/export", handlers.ExportLogs)
+		api.GET("/logs/storage-stats", handlers.GetStorageStats)
+		api.POST("/logs/prune", handlers.PruneLogsNow)
+		api.POST("/logs/archive-now", handlers.CreateArchiveNow)
+		api.GET("/logs/archives", handlers.ListArchives)
+		api.GET("/logs/archives/:filename", handlers.DownloadArchive)
+		api.POST("/logs/clear-all", handlers.ClearAllLogsNow)
 		api.GET("/rules", handlers.GetRules)
 		api.GET("/custom-rules", handlers.GetCustomRules)
 		api.POST("/custom-rules", handlers.CreateCustomRule)
@@ -118,8 +188,47 @@ func main() {
 		api.POST("/email/settings", handlers.SaveEmailSettings)
 		api.POST("/email/send-test", handlers.SendTestEmail)
 		api.POST("/email/send-report", handlers.SendReportEmail)
+		api.GET("/webhooks", handlers.GetWebhookSettings)
+		api.POST("/webhooks", handlers.SaveWebhookSettings)
+		api.POST("/webhooks/test-discord", handlers.TestDiscordWebhook)
+		api.POST("/webhooks/test-slack", handlers.TestSlackWebhook)
 		api.POST("/system/fix", handlers.SystemFix)
 		api.POST("/system/reboot", handlers.SystemReboot)
+
+		// Rule Exclusions (False-Positive Suppressor)
+		api.GET("/rule-exclusions", handlers.GetRuleExclusions)
+		api.POST("/rule-exclusions", handlers.AddRuleExclusion)
+		api.DELETE("/rule-exclusions/:id", handlers.DeleteRuleExclusion)
+		api.POST("/rule-exclusions/:id/toggle", handlers.ToggleRuleExclusion)
+
+		// Rate Limiting & Anti-Brute Force
+		api.GET("/rate-limit-rules", handlers.GetRateLimitRules)
+		api.POST("/rate-limit-rules", handlers.AddRateLimitRule)
+		api.DELETE("/rate-limit-rules/:id", handlers.DeleteRateLimitRule)
+		api.POST("/rate-limit-rules/:id/toggle", handlers.ToggleRateLimitRule)
+
+		// External SIEM / SOC Forwarder
+		api.GET("/siem-config", handlers.GetSIEMConfig)
+		api.POST("/siem-config", handlers.SaveSIEMConfig)
+		api.POST("/siem-config/test", handlers.TestSIEMConnection)
+
+		// Geo-Fencing (Country Access Control)
+		api.GET("/geo-rules", handlers.GetGeoRules)
+		api.POST("/geo-rules", handlers.AddGeoRule)
+		api.DELETE("/geo-rules/:id", handlers.DeleteGeoRule)
+		api.POST("/geo-rules/:id/toggle", handlers.ToggleGeoRule)
+
+		// Let's Encrypt ACME Auto SSL & Custom SSL Upload
+		api.POST("/sites/:id/issue-acme", handlers.IssueACMEForSite)
+		api.POST("/sites/:id/ssl/upload", handlers.UploadCustomSSL)
+
+		// Admin Audit Trail (ISO 27001 / SOC 2 Compliance)
+		api.GET("/audit/logs", handlers.GetAuditLogs)
+		api.GET("/audit/stats", handlers.GetAuditStats)
+		api.GET("/audit/export", handlers.ExportAuditLogs)
+
+		// Executive Security Assessment & PDF Print Report
+		api.GET("/reports/executive-summary", handlers.GetExecutiveSecuritySummary)
 	}
 
 	// Browser Challenge Page (Cloudflare / aaWAF Challenge)

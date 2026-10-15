@@ -11,5 +11,12 @@ backend/data/
 .env
 server
 backend/server
+backend/waf-backend
+*INITIAL_ADMIN_CREDENTIALS.txt
 *.tar.gz
+*.swp
+*.swo
+.DS_Store
 
+
+.github/
