@@ -761,29 +761,26 @@ export default function Settings() {
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         }}
       >
-        {/* Sub-tab Navigation Ribbon */}
+        {/* Sub-tab Navigation Matrix */}
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            overflowX: 'auto',
-            paddingBottom: '14px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+            gap: '10px',
+            paddingBottom: '16px',
             borderBottom: '1px solid #e2e8f0',
             marginBottom: '22px',
-            scrollbarWidth: 'thin',
-            whiteSpace: 'nowrap',
           }}
         >
           {[
-            { id: 'access', label: 'Truy Cập & IP', icon: 'fa-shield-halved' },
-            { id: 'ratelimit', label: 'Tần Suất Admin', icon: 'fa-gauge-high' },
-            { id: 'auth', label: 'Mật Khẩu & 2FA', icon: 'fa-lock' },
-            { id: 'diagnostics', label: 'Sức Khỏe Engine', icon: 'fa-heart-pulse' },
-            { id: 'storage', label: 'Vòng Đời Nhật Ký', icon: 'fa-hard-drive', onSelect: fetchStorageStats },
-            { id: 'users', label: 'Phân Quyền RBAC', icon: 'fa-users-gear', onSelect: fetchUsers },
-            { id: 'siem', label: 'SIEM Forwarder', icon: 'fa-server', onSelect: fetchSiemConfig },
-            { id: 'audit', label: 'Nhật Ký Audit', icon: 'fa-clipboard-list', onSelect: fetchAuditLogs },
+            { id: 'access', label: 'Truy Cập & IP', subtitle: 'Phân quyền & Lối vào', icon: 'fa-shield-halved' },
+            { id: 'ratelimit', label: 'Tần Suất Admin', subtitle: 'Rate Limit & Burst', icon: 'fa-gauge-high' },
+            { id: 'auth', label: 'Mật Khẩu & 2FA', subtitle: 'Bảo mật tài khoản', icon: 'fa-lock' },
+            { id: 'diagnostics', label: 'Sức Khỏe Engine', subtitle: 'Trạng thái & Reload', icon: 'fa-heart-pulse' },
+            { id: 'storage', label: 'Vòng Đời Nhật Ký', subtitle: 'Lưu trữ & Tự dọn dẹp', icon: 'fa-hard-drive', onSelect: fetchStorageStats },
+            { id: 'users', label: 'Phân Quyền RBAC', subtitle: 'Quản lý tài khoản', icon: 'fa-users-gear', onSelect: fetchUsers },
+            { id: 'siem', label: 'SIEM Forwarder', subtitle: 'Syslog & RFC 5424', icon: 'fa-server', onSelect: fetchSiemConfig },
+            { id: 'audit', label: 'Nhật Ký Audit', subtitle: 'Truy vết ISO / SOC 2', icon: 'fa-clipboard-list', onSelect: fetchAuditLogs },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -795,30 +792,63 @@ export default function Settings() {
                   if (tab.onSelect) tab.onSelect();
                 }}
                 style={{
-                  display: 'inline-flex',
+                  display: 'flex',
                   alignItems: 'center',
-                  gap: '7px',
-                  padding: '8px 16px',
-                  borderRadius: '8px',
-                  border: isActive ? '1px solid #0284c7' : '1px solid #e2e8f0',
+                  gap: '10px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: isActive ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
                   background: isActive ? '#f0f9ff' : '#ffffff',
-                  color: isActive ? '#0284c7' : '#64748b',
-                  fontWeight: isActive ? 800 : 600,
-                  fontSize: '12.5px',
                   cursor: 'pointer',
-                  whiteSpace: 'nowrap',
                   transition: 'all 0.15s ease',
-                  boxShadow: isActive ? '0 1px 3px rgba(2, 132, 199, 0.15)' : 'none',
+                  boxShadow: isActive ? '0 2px 6px rgba(2, 132, 199, 0.15)' : 'none',
+                  textAlign: 'left',
                 }}
               >
-                <i
-                  className={`fa-solid ${tab.icon}`}
+                <div
                   style={{
-                    color: isActive ? '#0284c7' : '#94a3b8',
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    background: isActive ? '#0284c7' : '#f1f5f9',
+                    color: isActive ? '#ffffff' : '#64748b',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                     fontSize: '13px',
+                    flexShrink: 0,
+                    transition: 'all 0.15s ease',
                   }}
-                />
-                <span>{tab.label}</span>
+                >
+                  <i className={`fa-solid ${tab.icon}`} />
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: '12.5px',
+                      fontWeight: isActive ? 800 : 700,
+                      color: isActive ? '#0284c7' : '#1e293b',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {tab.label}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      color: isActive ? '#0369a1' : '#94a3b8',
+                      fontWeight: 500,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      marginTop: '1px',
+                    }}
+                  >
+                    {tab.subtitle}
+                  </div>
+                </div>
               </button>
             );
           })}
@@ -1161,6 +1191,33 @@ export default function Settings() {
                 <i className="fa-solid fa-circle-info" style={{ marginRight: '6px' }}></i>
                 Khi một IP vượt ngưỡng yêu cầu trong chu kỳ 10 giây, HAProxy sẽ lập tức trả về mã phản hồi <code>429 Too Many Requests</code> và từ chối xử lý, bảo vệ tối đa CPU của ứng dụng.
               </div>
+
+              {/* Bottom Save Action Bar for Rate Limit */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '10px' }}>
+                <button
+                  type="button"
+                  onClick={handleSaveAll}
+                  disabled={saving || loading}
+                  style={{
+                    height: '42px',
+                    padding: '0 26px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#10b981',
+                    color: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: 800,
+                    cursor: saving || loading ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+                  }}
+                >
+                  <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />
+                  <span>{saving ? 'Đang lưu cấu hình...' : 'Lưu Thay Đổi Rate Limit'}</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1267,6 +1324,33 @@ export default function Settings() {
                 >
                   <i className="fa-solid fa-key" style={{ color: '#eab308' }}></i>
                   <span>Đổi Mật Khẩu Ngay</span>
+                </button>
+              </div>
+
+              {/* Bottom Save Action Bar for Auth */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '10px' }}>
+                <button
+                  type="button"
+                  onClick={handleSaveAll}
+                  disabled={saving || loading}
+                  style={{
+                    height: '42px',
+                    padding: '0 26px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#10b981',
+                    color: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: 800,
+                    cursor: saving || loading ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+                  }}
+                >
+                  <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />
+                  <span>{saving ? 'Đang lưu cấu hình...' : 'Lưu Thay Đổi Bảo Mật'}</span>
                 </button>
               </div>
             </div>
