@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { wafApi } from '../api/client';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export default function RecaptchaBot() {
+  const { t, lang } = useLanguage();
   const [activeSubTab, setActiveSubTab] = useState('config'); // 'config' | 'test' | 'faq'
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
@@ -72,7 +74,7 @@ export default function RecaptchaBot() {
         block_scanners: true,
         pass_ttl_minutes: 120,
       }));
-      showToast('Đã kích hoạt: Cân Bằng Tiêu Chuẩn (Turnstile + 60 req/10s)');
+      showToast(lang === 'vi' ? 'Đã kích hoạt: Cân Bằng Tiêu Chuẩn (Turnstile + 60 req/10s)' : 'Activated: Standard Balanced Profile (Turnstile + 60 req/10s)');
     } else if (presetName === 'under_attack') {
       setConfig((prev) => ({
         ...prev,
@@ -83,7 +85,7 @@ export default function RecaptchaBot() {
         block_scanners: true,
         pass_ttl_minutes: 15,
       }));
-      showToast('⚡ ĐÃ BẬT CHẾ ĐỘ KHẨN CẤP: Dưới Bão Tấn Công (Under Attack Mode - 15 req/10s)!', 'err');
+      showToast(lang === 'vi' ? '⚡ ĐÃ BẬT CHẾ ĐỘ KHẨN CẤP: Dưới Bão Tấn Công (Under Attack Mode - 15 req/10s)!' : '⚡ EMERGENCY ACTIVATED: Under Attack Mode (15 req/10s)!', 'err');
     } else if (presetName === 'ecommerce') {
       setConfig((prev) => ({
         ...prev,
@@ -94,7 +96,7 @@ export default function RecaptchaBot() {
         block_scanners: true,
         pass_ttl_minutes: 30,
       }));
-      showToast('Đã kích hoạt: E-Commerce Chống Vét Giỏ Hàng (30 req/10s)');
+      showToast(lang === 'vi' ? 'Đã kích hoạt: E-Commerce Chống Vét Giỏ Hàng (30 req/10s)' : 'Activated: E-Commerce Anti-Scraping (30 req/10s)');
     } else if (presetName === 'api') {
       setConfig((prev) => ({
         ...prev,
@@ -104,8 +106,17 @@ export default function RecaptchaBot() {
         block_scanners: true,
         pass_ttl_minutes: 60,
       }));
-      showToast('Đã kích hoạt: Cổng API Backend (Rate Limit 429 Không Challenge HTML)');
+      showToast(lang === 'vi' ? 'Đã kích hoạt: Cổng API Backend (Rate Limit 429 Không Challenge HTML)' : 'Activated: API Gateway Protection (HTTP 429 Rate Limiting)');
     }
+  };
+
+  const toggleSiteScope = (siteId) => {
+    setConfig((prev) => {
+      const current = Array.isArray(prev.target_site_ids) ? prev.target_site_ids : [];
+      const exists = current.includes(siteId);
+      const updated = exists ? current.filter((id) => id !== siteId) : [...current, siteId];
+      return { ...prev, target_site_ids: updated };
+    });
   };
 
   const handleSave = async (e) => {
@@ -654,6 +665,102 @@ export default function RecaptchaBot() {
             )}
           </div>
 
+          {/* Target Scope Selection: Global vs Selective Domains */}
+          <div style={{ padding: '16px 20px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 700, color: '#1e293b' }}>
+                  {lang === 'vi' ? 'Phạm Vi Áp Dụng Rào Cản (Target Scope)' : 'Enforcement Target Scope'}
+                </label>
+                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
+                  {lang === 'vi'
+                    ? 'Lựa chọn áp dụng bộ lọc Rate Limiting & Challenge cho toàn bộ máy chủ ảo hoặc riêng từng website.'
+                    : 'Choose whether to enforce rate limiting & challenge globally or across selected domains only.'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => handleChange('target_scope', 'all')}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '6px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    border: config.target_scope === 'all' ? '1px solid #0284c7' : '1px solid #cbd5e1',
+                    background: config.target_scope === 'all' ? '#e0f2fe' : '#ffffff',
+                    color: config.target_scope === 'all' ? '#0369a1' : '#64748b',
+                  }}
+                >
+                  🌐 {lang === 'vi' ? 'Toàn Bộ Website (Global)' : 'All Domains (Global)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChange('target_scope', 'custom')}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '6px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    border: config.target_scope === 'custom' ? '1px solid #7c3aed' : '1px solid #cbd5e1',
+                    background: config.target_scope === 'custom' ? '#ede9fe' : '#ffffff',
+                    color: config.target_scope === 'custom' ? '#6d28d9' : '#64748b',
+                  }}
+                >
+                  🎯 {lang === 'vi' ? 'Tùy Chọn Từng Website' : 'Custom Sites'}
+                </button>
+              </div>
+            </div>
+
+            {config.target_scope === 'custom' && (
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #cbd5e1' }}>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
+                  {lang === 'vi' ? 'Chọn các website áp dụng rào chắn CC:' : 'Select domains to protect:'}
+                </div>
+                {sites.length === 0 ? (
+                  <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+                    {lang === 'vi' ? 'Không có website nào trong hệ thống.' : 'No protected websites found.'}
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
+                    {sites.map((s) => {
+                      const isChecked = Array.isArray(config.target_site_ids) && config.target_site_ids.includes(s.id);
+                      return (
+                        <label
+                          key={s.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '8px 12px',
+                            borderRadius: '6px',
+                            border: isChecked ? '1px solid #c4b5fd' : '1px solid #e2e8f0',
+                            background: isChecked ? '#f5f3ff' : '#ffffff',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSiteScope(s.id)}
+                            style={{ accentColor: '#7c3aed' }}
+                          />
+                          <span style={{ fontWeight: 600, color: '#0f172a' }}>{s.name}</span>
+                          <span style={{ fontSize: '11px', color: '#64748b', marginLeft: 'auto', fontFamily: 'monospace' }}>
+                            {s.domain}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Scanner Shield Switch */}
           <div
             style={{
@@ -669,10 +776,12 @@ export default function RecaptchaBot() {
           >
             <div>
               <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b' }}>
-                Kích Hoạt Lá Chắn Chặn Máy Quét Lỗ Hổng (Scanner Shield)
+                {lang === 'vi' ? 'Kích Hoạt Lá Chắn Chặn Máy Quét Lỗ Hổng (Scanner Shield)' : 'Automated Scanner & Pentest Tool Shield'}
               </div>
               <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                Tự động nhận diện và chặn ngay lập tức các công cụ quét mã độc tự động như <code>sqlmap, nikto, acunetix, burpsuite, nessus</code>.
+                {lang === 'vi'
+                  ? 'Tự động nhận diện và chặn ngay lập tức các công cụ quét mã độc tự động như sqlmap, nikto, acunetix, burpsuite, nessus.'
+                  : 'Automatically inspects and blocks automated reconnaissance tools (sqlmap, nikto, acunetix, burpsuite, nessus).'}
               </div>
             </div>
             <label className="switch-green" style={{ margin: 0 }}>
