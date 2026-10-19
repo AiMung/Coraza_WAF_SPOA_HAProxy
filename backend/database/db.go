@@ -103,6 +103,7 @@ type CustomRule struct {
 	Severity    string `json:"severity"`
 	Action      string `json:"action"` // "deny", "allow", "drop"
 	Phase       int    `json:"phase"`  // 1, 2
+	SiteDomain  string `json:"site_domain"`
 	Enabled     bool   `json:"enabled"`
 	CreatedAt   string `json:"created_at"`
 	UpdatedAt   string `json:"updated_at"`
@@ -358,6 +359,7 @@ func InitDB(dbPath string) {
 	_, _ = DB.Exec("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''")
 	_, _ = DB.Exec("ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0")
 	_, _ = DB.Exec("ALTER TABLE rule_exclusions ADD COLUMN target_param TEXT DEFAULT ''")
+	_, _ = DB.Exec("ALTER TABLE custom_rules ADD COLUMN site_domain TEXT DEFAULT '*'")
 
 	// Ensure unique cryptographic JWT HMAC secret exists in settings table
 	var existingSecret string

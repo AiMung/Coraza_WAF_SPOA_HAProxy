@@ -37,7 +37,7 @@ func SyncCustomRulesToFile() error {
 	}
 
 	rows, err := database.DB.Query(`
-		SELECT rule_id, name, description, sec_rule 
+		SELECT rule_id, name, description, sec_rule, COALESCE(site_domain, '*')
 		FROM custom_rules 
 		WHERE enabled = 1 
 		ORDER BY id ASC
@@ -55,10 +55,14 @@ func SyncCustomRulesToFile() error {
 	count := 0
 	for rows.Next() {
 		var ruleID int
-		var name, desc, secRule string
-		if err := rows.Scan(&ruleID, &name, &desc, &secRule); err == nil {
+		var name, desc, secRule, siteDomain string
+		if err := rows.Scan(&ruleID, &name, &desc, &secRule, &siteDomain); err == nil {
 			count++
-			sb.WriteString(fmt.Sprintf("# Rule %d: %s\n", ruleID, name))
+			siteInfo := "Global (All Sites)"
+			if siteDomain != "" && siteDomain != "*" {
+				siteInfo = "Site: " + siteDomain
+			}
+			sb.WriteString(fmt.Sprintf("# Rule %d: %s [%s]\n", ruleID, name, siteInfo))
 			if desc != "" {
 				sb.WriteString(fmt.Sprintf("# Description: %s\n", desc))
 			}

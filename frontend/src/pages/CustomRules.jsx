@@ -104,10 +104,12 @@ export default function CustomRules() {
   const [subTab, setSubTab] = useState('rules'); // 'rules' | 'exclusions' | 'ratelimit'
 
   const [rules, setRules] = useState([]);
+  const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [severityFilter, setSeverityFilter] = useState('all');
   const [actionFilter, setActionFilter] = useState('all');
+  const [siteFilter, setSiteFilter] = useState('all');
 
   // Modals
   const [showEditModal, setShowEditModal] = useState(false);
@@ -116,6 +118,22 @@ export default function CustomRules() {
   const [viewingCode, setViewingCode] = useState(null);
   const [showCheatsheetModal, setShowCheatsheetModal] = useState(false);
   const [cheatsheetTab, setCheatsheetTab] = useState('variables'); // 'variables' | 'operators' | 'actions' | 'examples'
+
+  // Rule Studio Mode & No-Code Wizard
+  const [editorMode, setEditorMode] = useState('wizard'); // 'wizard' | 'raw'
+  const [wizardData, setWizardData] = useState({
+    targetVar: 'ARGS',
+    operator: '@rx',
+    pattern: '(?i)(attack_signature)',
+    alertMsg: 'Phát hiện lưu lượng tấn công tùy biến',
+    customTag: 'custom',
+    statusCode: 403,
+  });
+
+  // Simulator State
+  const [simPayload, setSimPayload] = useState('');
+  const [simResult, setSimResult] = useState(null);
+  const [simLoading, setSimLoading] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -126,6 +144,7 @@ export default function CustomRules() {
     severity: 'CRITICAL',
     action: 'deny',
     phase: 2,
+    site_domain: '*',
   });
   const [syntaxCheck, setSyntaxCheck] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -167,10 +186,19 @@ export default function CustomRules() {
   const loadRules = async () => {
     try {
       setLoading(true);
-      const data = await wafApi.customRules();
-      setRules(Array.isArray(data) ? data : []);
+      const [rulesData, sitesData] = await Promise.allSettled([
+        wafApi.customRules(),
+        wafApi.sites(),
+      ]);
+      if (rulesData.status === 'fulfilled') {
+        setRules(Array.isArray(rulesData.value) ? rulesData.value : []);
+      }
+      if (sitesData.status === 'fulfilled') {
+        const s = sitesData.value;
+        setSites(Array.isArray(s) ? s : s?.data || []);
+      }
     } catch (err) {
-      showToast('Lỗi nạp danh sách rules: ' + (err.message || err), 'err');
+      showToast('Lỗi nạp danh sách: ' + (err.message || err), 'err');
     } finally {
       setLoading(false);
     }
@@ -301,36 +329,118 @@ export default function CustomRules() {
     }
   };
 
+  const generateSecRuleFromWizard = (w, f) => {
+    const targetVar = w.targetVar || 'ARGS';
+    const op = w.operator || '@rx';
+    const pattern = w.pattern || '(?i)(attack_signature)';
+    const ruleId = f.rule_id || 1006;
+    const phase = f.phase || (targetVar.includes('HEADERS') || targetVar.includes('URI') ? 1 : 2);
+    const action = f.action || 'deny';
+    const status = action === 'deny' ? (w.statusCode || 403) : 403;
+    const sev = f.severity || 'CRITICAL';
+    const msg = w.alertMsg || f.name || 'Phát hiện chữ ký tấn công tùy biến';
+    const tag = w.customTag || 'custom';
+    const siteDomain = f.site_domain || '*';
+
+    let secRuleStr = '';
+    if (siteDomain && siteDomain !== '*') {
+      secRuleStr = `SecRule REQUEST_HEADERS:Host "@rx (?i)^${siteDomain.replace(/\./g, '\\.')}(?::\\d+)?$" \\\n    "id:${ruleId},\\\n    phase:${phase},\\\n    chain,\\\n    ${action},\\\n    status:${status},\\\n    log,\\\n    auditlog,\\\n    msg:'${msg.replace(/'/g, "\\'")}',\\\n    tag:'${tag}',tag:'site-scoped',severity:'${sev}'"\\n    SecRule ${targetVar} "${op} ${pattern}"`;
+    } else {
+      secRuleStr = `SecRule ${targetVar} "${op} ${pattern}" \\\n    "id:${ruleId},\\\n    phase:${phase},\\\n    ${action},\\\n    status:${status},\\\n    log,\\\n    auditlog,\\\n    msg:'${msg.replace(/'/g, "\\'")}',\\\n    tag:'${tag}',severity:'${sev}'"`;
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      sec_rule: secRuleStr,
+      phase,
+    }));
+  };
+
+  const updateWizardField = (field, val) => {
+    const updated = { ...wizardData, [field]: val };
+    setWizardData(updated);
+    generateSecRuleFromWizard(updated, formData);
+  };
+
+  const handleRunSimulation = async (payloadOverride) => {
+    const payloadToTest = typeof payloadOverride === 'string' ? payloadOverride : simPayload;
+    if (!formData.sec_rule.trim()) {
+      showToast(lang === 'vi' ? 'Vui lòng nhập SecRule trước khi thử nghiệm' : 'Please provide SecRule before testing', 'err');
+      return;
+    }
+    if (!payloadToTest.trim()) {
+      showToast(lang === 'vi' ? 'Vui lòng nhập chuỗi payload cần kiểm thử' : 'Please input test payload string', 'err');
+      return;
+    }
+    setSimLoading(true);
+    setSimResult(null);
+    try {
+      const res = await wafApi.testCustomRule({
+        sec_rule: formData.sec_rule,
+        test_payload: payloadToTest,
+      });
+      setSimResult(res);
+      if (typeof payloadOverride === 'string') {
+        setSimPayload(payloadOverride);
+      }
+    } catch (err) {
+      setSimResult({
+        valid: false,
+        error: err.message || 'Lỗi khi chạy mô phỏng',
+      });
+    } finally {
+      setSimLoading(false);
+    }
+  };
+
   const openAddModal = () => {
     const maxID = rules.reduce((max, r) => (r.rule_id > max ? r.rule_id : max), 1005);
     const nextID = maxID + 1;
 
     setEditingRule(null);
-    setFormData({
+    setEditorMode('wizard');
+    setSimResult(null);
+    setSimPayload('');
+    setSyntaxCheck(null);
+    const initialWizard = {
+      targetVar: 'ARGS',
+      operator: '@rx',
+      pattern: '(?i)(attack_signature)',
+      alertMsg: 'Phát hiện chữ ký tấn công tùy biến',
+      customTag: 'custom',
+      statusCode: 403,
+    };
+    setWizardData(initialWizard);
+    const initialForm = {
       rule_id: nextID,
       name: '',
       description: '',
+      site_domain: '*',
       sec_rule: `SecRule ARGS|REQUEST_URI "@rx (?i)(attack_signature)" \\\n    "id:${nextID},\\\n    phase:2,\\\n    deny,\\\n    status:403,\\\n    log,\\\n    auditlog,\\\n    msg:'Mô tả phát hiện tấn công',\\\n    tag:'custom',\\\n    severity:'CRITICAL'"`,
       severity: 'CRITICAL',
       action: 'deny',
       phase: 2,
-    });
-    setSyntaxCheck(null);
+    };
+    setFormData(initialForm);
     setShowEditModal(true);
   };
 
   const openEditModal = (rule) => {
     setEditingRule(rule);
+    setEditorMode('raw'); // Preserve raw format for fine-grained editing
+    setSimResult(null);
+    setSimPayload('');
+    setSyntaxCheck(null);
     setFormData({
       rule_id: rule.rule_id,
       name: rule.name,
       description: rule.description || '',
+      site_domain: rule.site_domain || '*',
       sec_rule: rule.sec_rule,
       severity: rule.severity || 'CRITICAL',
       action: rule.action || 'deny',
       phase: rule.phase || 2,
     });
-    setSyntaxCheck(null);
     setShowEditModal(true);
   };
 
@@ -340,16 +450,20 @@ export default function CustomRules() {
     const ruleContent = preset.sec_rule.replace(/id:\d+/, `id:${nextID}`);
 
     setEditingRule(null);
+    setEditorMode('raw');
+    setSimResult(null);
+    setSimPayload('');
+    setSyntaxCheck(null);
     setFormData({
       rule_id: nextID,
       name: preset.name,
       description: preset.description,
+      site_domain: '*',
       sec_rule: ruleContent,
       severity: preset.severity || 'CRITICAL',
       action: preset.action || 'deny',
       phase: preset.phase || 2,
     });
-    setSyntaxCheck(null);
     setShowEditModal(true);
     showToast(
       lang === 'vi'
@@ -481,9 +595,14 @@ export default function CustomRules() {
       if (!matchSearch) return false;
       if (severityFilter !== 'all' && r.severity !== severityFilter) return false;
       if (actionFilter !== 'all' && r.action !== actionFilter) return false;
+      if (siteFilter !== 'all') {
+        const rSite = r.site_domain || '*';
+        if (siteFilter === '*' && rSite !== '*') return false;
+        if (siteFilter !== '*' && rSite !== siteFilter && rSite !== '*') return false;
+      }
       return true;
     });
-  }, [rules, search, severityFilter, actionFilter]);
+  }, [rules, search, severityFilter, actionFilter, siteFilter]);
 
   const activeCount = rules.filter((r) => r.enabled).length;
   const disabledCount = rules.length - activeCount;
@@ -1028,6 +1147,28 @@ export default function CustomRules() {
           <option value="allow">{lang === 'vi' ? 'Cho phép (Allow)' : 'Allow'}</option>
         </select>
 
+        <select
+          value={siteFilter}
+          onChange={(e) => setSiteFilter(e.target.value)}
+          style={{
+            padding: '8px 12px',
+            borderRadius: '6px',
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            color: '#334155',
+            fontSize: '12.5px',
+            outline: 'none',
+          }}
+        >
+          <option value="all">{lang === 'vi' ? '🌍 Tất cả Website' : '🌍 All Websites'}</option>
+          <option value="*">{lang === 'vi' ? 'Toàn cục (Global *)' : 'Global (*)'}</option>
+          {sites.map((s) => (
+            <option key={s.id} value={s.domain}>
+              🌐 {s.domain}
+            </option>
+          ))}
+        </select>
+
         <button
           onClick={loadRules}
           style={{
@@ -1118,8 +1259,23 @@ export default function CustomRules() {
                         </span>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 600, color: '#0f172a' }}>
-                          {rule.name}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                            {rule.name}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: '10.5px',
+                              padding: '1px 6px',
+                              borderRadius: '4px',
+                              fontWeight: 700,
+                              background: (!rule.site_domain || rule.site_domain === '*') ? '#f1f5f9' : '#ecfdf5',
+                              color: (!rule.site_domain || rule.site_domain === '*') ? '#475569' : '#059669',
+                              border: `1px solid ${(!rule.site_domain || rule.site_domain === '*') ? '#e2e8f0' : '#a7f3d0'}`,
+                            }}
+                          >
+                            {(!rule.site_domain || rule.site_domain === '*') ? (lang === 'vi' ? '🌍 Toàn cục (Global)' : '🌍 Global') : `🌐 ${rule.site_domain}`}
+                          </span>
                         </div>
                         {rule.description && (
                           <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
@@ -1777,8 +1933,8 @@ export default function CustomRules() {
               background: '#ffffff',
               borderRadius: '10px',
               border: '1px solid #e2e8f0',
-              width: '90%',
-              maxWidth: '720px',
+              width: '92%',
+              maxWidth: '840px',
               maxHeight: '90vh',
               overflowY: 'auto',
               padding: '24px',
@@ -1787,12 +1943,17 @@ export default function CustomRules() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700 }}>
-                {editingRule
-                  ? (lang === 'vi' ? `Chỉnh Sửa Quy Tắc [${editingRule.rule_id}]` : `Edit Rule [${editingRule.rule_id}]`)
-                  : (lang === 'vi' ? 'Thêm Quy Tắc WAF Tùy Biến Mới' : 'Add Custom WAF SecRule')}
-              </h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: '#0f172a' }}>
+                  {editingRule
+                    ? (lang === 'vi' ? `Chỉnh Sửa Quy Tắc [${editingRule.rule_id}]` : `Edit Rule [${editingRule.rule_id}]`)
+                    : (lang === 'vi' ? 'Studio Soạn Thảo & Thử Nghiệm Quy Tắc WAF' : 'Custom WAF Rule Studio & Simulator')}
+                </h3>
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                  {lang === 'vi' ? 'Hỗ trợ soạn thảo trực quan không cần code, phạm vi theo từng Website và mô phỏng payload' : 'Visual No-Code Builder, Per-Site Scope & Interactive Payload Simulator'}
+                </div>
+              </div>
               <button
                 onClick={() => setShowEditModal(false)}
                 style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '18px', cursor: 'pointer' }}
@@ -1801,17 +1962,70 @@ export default function CustomRules() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '12px' }}>
+            {/* Mode Switcher Tabs */}
+            <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}>
+              <button
+                type="button"
+                onClick={() => setEditorMode('wizard')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '6px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: editorMode === 'wizard' ? '#2563eb' : '#f1f5f9',
+                  color: editorMode === 'wizard' ? '#ffffff' : '#64748b',
+                  border: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <i className="fa-solid fa-wand-magic-sparkles" />
+                {lang === 'vi' ? 'Bộ Dựng Trực Quan (No-Code Wizard)' : 'Visual No-Code Wizard'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorMode('raw')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '6px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: editorMode === 'raw' ? '#2563eb' : '#f1f5f9',
+                  color: editorMode === 'raw' ? '#ffffff' : '#64748b',
+                  border: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <i className="fa-solid fa-code" />
+                {lang === 'vi' ? 'Mã SecRule Thô (Raw Code)' : 'Raw SecRule Directive'}
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* Row 1: Rule ID + Name + Site Scope */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1.6fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
-                    {lang === 'vi' ? 'Rule ID (Mã định danh)' : 'Rule ID'}
+                    {lang === 'vi' ? 'Rule ID' : 'Rule ID'}
                   </label>
                   <input
                     type="number"
                     value={formData.rule_id}
                     disabled={!!editingRule}
-                    onChange={(e) => setFormData({ ...formData, rule_id: parseInt(e.target.value) || 0 })}
+                    onChange={(e) => {
+                      const newId = parseInt(e.target.value) || 0;
+                      setFormData({ ...formData, rule_id: newId });
+                      if (editorMode === 'wizard') {
+                        generateSecRuleFromWizard(wizardData, { ...formData, rule_id: newId });
+                      }
+                    }}
                     style={{
                       width: '100%',
                       padding: '8px 12px',
@@ -1833,7 +2047,13 @@ export default function CustomRules() {
                     required
                     placeholder={lang === 'vi' ? 'VD: Chặn khai thác lỗ hổng Log4j / RCE' : 'e.g. Block Log4j / RCE Exploit'}
                     value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    onChange={(e) => {
+                      const newName = e.target.value;
+                      setFormData({ ...formData, name: newName });
+                      if (editorMode === 'wizard' && !wizardData.alertMsg) {
+                        generateSecRuleFromWizard({ ...wizardData, alertMsg: newName }, { ...formData, name: newName });
+                      }
+                    }}
                     style={{
                       width: '100%',
                       padding: '8px 12px',
@@ -1844,8 +2064,40 @@ export default function CustomRules() {
                     }}
                   />
                 </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
+                    {lang === 'vi' ? 'Phạm vi Website (Scope)' : 'Target Website'}
+                  </label>
+                  <select
+                    value={formData.site_domain || '*'}
+                    onChange={(e) => {
+                      const newScope = e.target.value;
+                      setFormData({ ...formData, site_domain: newScope });
+                      if (editorMode === 'wizard') {
+                        generateSecRuleFromWizard(wizardData, { ...formData, site_domain: newScope });
+                      }
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '8px 12px',
+                      borderRadius: '6px',
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      color: '#0f172a',
+                      fontSize: '12.5px',
+                    }}
+                  >
+                    <option value="*">{lang === 'vi' ? '🌍 Toàn cục (Global - Mọi Site)' : '🌍 Global (All Sites)'}</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.domain}>
+                        🌐 {s.domain} ({s.name})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
+              {/* Description */}
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
                   {lang === 'vi' ? 'Mô Tả Chi Tiết' : 'Description'}
@@ -1866,136 +2118,381 @@ export default function CustomRules() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
-                    {lang === 'vi' ? 'Mức độ nghiêm trọng' : 'Severity'}
-                  </label>
-                  <select
-                    value={formData.severity}
-                    onChange={(e) => setFormData({ ...formData, severity: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '8px 12px',
-                      borderRadius: '6px',
-                      background: '#ffffff',
-                      border: '1px solid #cbd5e1',
-                      color: '#0f172a',
-                    }}
-                  >
-                    <option value="CRITICAL">CRITICAL (Cực kỳ nghiêm trọng - 2)</option>
-                    <option value="ERROR">ERROR (Lỗi cao - 3)</option>
-                    <option value="WARNING">WARNING (Cảnh báo - 4)</option>
-                    <option value="NOTICE">NOTICE (Ghi nhận thông báo - 5)</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
-                    {lang === 'vi' ? 'Hành vi can thiệp' : 'Action'}
-                  </label>
-                  <select
-                    value={formData.action}
-                    onChange={(e) => setFormData({ ...formData, action: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '8px 12px',
-                      borderRadius: '6px',
-                      background: '#ffffff',
-                      border: '1px solid #cbd5e1',
-                      color: '#0f172a',
-                    }}
-                  >
-                    <option value="deny">403 Deny</option>
-                    <option value="drop">Silent Drop</option>
-                    <option value="allow">Allow</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
-                    {lang === 'vi' ? 'Giai đoạn (Phase)' : 'Phase'}
-                  </label>
-                  <select
-                    value={formData.phase}
-                    onChange={(e) => setFormData({ ...formData, phase: parseInt(e.target.value) || 2 })}
-                    style={{
-                      width: '100%',
-                      padding: '8px 12px',
-                      borderRadius: '6px',
-                      background: '#ffffff',
-                      border: '1px solid #cbd5e1',
-                      color: '#0f172a',
-                    }}
-                  >
-                    <option value={1}>Phase 1 ({lang === 'vi' ? 'Headers / URL' : 'Headers / URL'})</option>
-                    <option value={2}>Phase 2 ({lang === 'vi' ? 'Body / POST Data' : 'Body / POST Data'})</option>
-                  </select>
-                </div>
-              </div>
+              {/* Mode 1: No-Code Visual Wizard */}
+              {editorMode === 'wizard' ? (
+                <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <i className="fa-solid fa-sliders" style={{ color: '#2563eb' }} />
+                    {lang === 'vi' ? 'Điều Kiện Phát Hiện (Inspection Logic)' : 'Inspection Logic'}
+                  </div>
 
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-                    {lang === 'vi' ? 'Nội dung SecRule (Coraza / ModSecurity v2 Syntax) *' : 'SecRule Directive (Coraza / ModSecurity Syntax) *'}
-                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 2fr', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
+                        {lang === 'vi' ? 'Biến cần quét (Variable)' : 'Variable'}
+                      </label>
+                      <select
+                        value={wizardData.targetVar}
+                        onChange={(e) => updateWizardField('targetVar', e.target.value)}
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff' }}
+                      >
+                        <option value="ARGS">ARGS (Tham số URL & Body)</option>
+                        <option value="REQUEST_URI">REQUEST_URI (Đường dẫn URL)</option>
+                        <option value="REQUEST_HEADERS:User-Agent">REQUEST_HEADERS:User-Agent</option>
+                        <option value="REQUEST_BODY">REQUEST_BODY (Nội dung Body POST)</option>
+                        <option value="REQUEST_COOKIES">REQUEST_COOKIES (Cookies phiên)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
+                        {lang === 'vi' ? 'Toán tử so khớp' : 'Operator'}
+                      </label>
+                      <select
+                        value={wizardData.operator}
+                        onChange={(e) => updateWizardField('operator', e.target.value)}
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff' }}
+                      >
+                        <option value="@rx">@rx (Regex Pattern)</option>
+                        <option value="@contains">@contains (Chứa chuỗi con)</option>
+                        <option value="@beginsWith">@beginsWith (Bắt đầu bằng)</option>
+                        <option value="@streq">@streq (Bằng chính xác 100%)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
+                        {lang === 'vi' ? 'Chuỗi kiểm tra / Biểu thức Regex *' : 'Pattern / Regex Value *'}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="VD: (?i)(union\s+select|select\s+.*from)"
+                        value={wizardData.pattern}
+                        onChange={(e) => updateWizardField('pattern', e.target.value)}
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff', fontFamily: 'monospace' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 2fr', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
+                        {lang === 'vi' ? 'Mức độ nghiêm trọng' : 'Severity'}
+                      </label>
+                      <select
+                        value={formData.severity}
+                        onChange={(e) => {
+                          const newSev = e.target.value;
+                          setFormData({ ...formData, severity: newSev });
+                          generateSecRuleFromWizard(wizardData, { ...formData, severity: newSev });
+                        }}
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff' }}
+                      >
+                        <option value="CRITICAL">CRITICAL (Cực kỳ nghiêm trọng - 2)</option>
+                        <option value="ERROR">ERROR (Lỗi cao - 3)</option>
+                        <option value="WARNING">WARNING (Cảnh báo - 4)</option>
+                        <option value="NOTICE">NOTICE (Thông báo - 5)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
+                        {lang === 'vi' ? 'Hành vi can thiệp' : 'Action'}
+                      </label>
+                      <select
+                        value={formData.action}
+                        onChange={(e) => {
+                          const newAct = e.target.value;
+                          setFormData({ ...formData, action: newAct });
+                          generateSecRuleFromWizard(wizardData, { ...formData, action: newAct });
+                        }}
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff' }}
+                      >
+                        <option value="deny">403 Deny (Chặn tức thì)</option>
+                        <option value="drop">Silent Drop (Ngắt kết nối)</option>
+                        <option value="allow">Allow (Cho phép)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
+                        {lang === 'vi' ? 'Thông điệp cảnh báo (Log Message)' : 'Alert Message'}
+                      </label>
+                      <input
+                        type="text"
+                        value={wizardData.alertMsg}
+                        onChange={(e) => updateWizardField('alertMsg', e.target.value)}
+                        style={{ width: '100%', padding: '7px 10px', borderRadius: '5px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Auto-generated Preview */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
+                      {lang === 'vi' ? 'Mã SecRule tự động sinh (Live Preview):' : 'Auto-generated SecRule Preview:'}
+                    </label>
+                    <pre style={{ margin: 0, padding: '8px 12px', background: '#0f172a', color: '#34d399', borderRadius: '6px', fontSize: '11.5px', fontFamily: 'monospace', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                      {formData.sec_rule}
+                    </pre>
+                  </div>
+                </div>
+              ) : (
+                /* Mode 2: Raw Code Directive Editor */
+                <div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
+                        {lang === 'vi' ? 'Mức độ nghiêm trọng' : 'Severity'}
+                      </label>
+                      <select
+                        value={formData.severity}
+                        onChange={(e) => setFormData({ ...formData, severity: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', background: '#ffffff', border: '1px solid #cbd5e1', color: '#0f172a' }}
+                      >
+                        <option value="CRITICAL">CRITICAL (Cực kỳ nghiêm trọng - 2)</option>
+                        <option value="ERROR">ERROR (Lỗi cao - 3)</option>
+                        <option value="WARNING">WARNING (Cảnh báo - 4)</option>
+                        <option value="NOTICE">NOTICE (Ghi nhận thông báo - 5)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
+                        {lang === 'vi' ? 'Hành vi can thiệp' : 'Action'}
+                      </label>
+                      <select
+                        value={formData.action}
+                        onChange={(e) => setFormData({ ...formData, action: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', background: '#ffffff', border: '1px solid #cbd5e1', color: '#0f172a' }}
+                      >
+                        <option value="deny">403 Deny</option>
+                        <option value="drop">Silent Drop</option>
+                        <option value="allow">Allow</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
+                        {lang === 'vi' ? 'Giai đoạn (Phase)' : 'Phase'}
+                      </label>
+                      <select
+                        value={formData.phase}
+                        onChange={(e) => setFormData({ ...formData, phase: parseInt(e.target.value) || 2 })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', background: '#ffffff', border: '1px solid #cbd5e1', color: '#0f172a' }}
+                      >
+                        <option value={1}>Phase 1 ({lang === 'vi' ? 'Headers / URL' : 'Headers / URL'})</option>
+                        <option value={2}>Phase 2 ({lang === 'vi' ? 'Body / POST Data' : 'Body / POST Data'})</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+                        {lang === 'vi' ? 'Nội dung SecRule (Coraza / ModSecurity v2 Syntax) *' : 'SecRule Directive (Coraza / ModSecurity Syntax) *'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleTestSyntax}
+                        style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#2563eb', padding: '3px 10px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        <i className="fa-solid fa-vial-circle-check" /> {lang === 'vi' ? 'Kiểm tra cú pháp' : 'Test Syntax'}
+                      </button>
+                    </div>
+
+                    <textarea
+                      rows={6}
+                      required
+                      value={formData.sec_rule}
+                      onChange={(e) => {
+                        setFormData({ ...formData, sec_rule: e.target.value });
+                        setSyntaxCheck(null);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: '6px',
+                        background: '#0f172a',
+                        border: '1px solid #cbd5e1',
+                        color: '#34d399',
+                        fontFamily: 'monospace',
+                        fontSize: '12px',
+                        lineHeight: 1.4,
+                      }}
+                    />
+
+                    {syntaxCheck && (
+                      <div
+                        style={{
+                          marginTop: '6px',
+                          padding: '8px 12px',
+                          borderRadius: '4px',
+                          fontSize: '12px',
+                          background: syntaxCheck.valid ? '#f0fdf4' : '#fef2f2',
+                          color: syntaxCheck.valid ? '#16a34a' : '#dc2626',
+                          border: `1px solid ${syntaxCheck.valid ? '#bbf7d0' : '#fecaca'}`,
+                          fontWeight: 600,
+                        }}
+                      >
+                        <i className={syntaxCheck.valid ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation'} />{' '}
+                        {syntaxCheck.message || syntaxCheck.error}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Feature 1: Interactive Rule Simulator Sandbox */}
+              <div
+                style={{
+                  background: '#0f172a',
+                  borderRadius: '8px',
+                  padding: '14px',
+                  border: '1px solid #1e293b',
+                  color: '#f8fafc',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <i className="fa-solid fa-flask-vial" />
+                    {lang === 'vi' ? 'Hộp Cát Thử Nghiệm Payload Trực Tiếp (Interactive Simulator)' : 'Interactive Payload Simulator Sandbox'}
+                  </div>
+                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    {lang === 'vi' ? 'Thử nghiệm trước khi lưu để chống báo động giả' : 'Simulate before save to prevent False Positives'}
+                  </span>
+                </div>
+
+                {/* Quick Test Chips */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                  <span style={{ fontSize: '11px', color: '#64748b', alignSelf: 'center', marginRight: '4px' }}>
+                    {lang === 'vi' ? 'Mẫu test nhanh:' : 'Quick tests:'}
+                  </span>
+                  {[
+                    { label: 'SQLi Attack', payload: "?id=1' UNION SELECT 1,2,3--" },
+                    { label: 'XSS Script', payload: "<script>alert('xss')</script>" },
+                    { label: 'Spring4Shell', payload: 'class.module.classLoader.resources=exploit' },
+                    { label: 'Path Traversal', payload: '../../../../etc/passwd' },
+                    { label: 'Scanner UA', payload: 'sqlmap/1.7#stable' },
+                    { label: 'Safe Traffic', payload: 'q=laptop&sort=price_asc' },
+                  ].map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => handleRunSimulation(chip.payload)}
+                      style={{
+                        padding: '3px 8px',
+                        background: '#1e293b',
+                        border: '1px solid #334155',
+                        color: '#cbd5e1',
+                        borderRadius: '4px',
+                        fontSize: '11px',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => (e.target.style.background = '#334155')}
+                      onMouseLeave={(e) => (e.target.style.background = '#1e293b')}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Simulator Input Bar */}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    type="text"
+                    placeholder={lang === 'vi' ? 'Nhập chuỗi payload kiểm thử (vd: ?id=1 UNION SELECT...)' : 'Input test payload string...'}
+                    value={simPayload}
+                    onChange={(e) => setSimPayload(e.target.value)}
+                    style={{
+                      flex: 1,
+                      padding: '8px 12px',
+                      borderRadius: '5px',
+                      background: '#1e293b',
+                      border: '1px solid #334155',
+                      color: '#f8fafc',
+                      fontSize: '12px',
+                      fontFamily: 'monospace',
+                      outline: 'none',
+                    }}
+                  />
                   <button
                     type="button"
-                    onClick={handleTestSyntax}
+                    disabled={simLoading}
+                    onClick={() => handleRunSimulation()}
                     style={{
-                      background: '#f1f5f9',
-                      border: '1px solid #cbd5e1',
-                      color: '#2563eb',
-                      padding: '3px 10px',
-                      borderRadius: '4px',
-                      fontSize: '11px',
-                      fontWeight: 600,
+                      padding: '8px 16px',
+                      borderRadius: '5px',
+                      background: '#3b82f6',
+                      color: '#fff',
+                      border: 'none',
+                      fontSize: '12px',
+                      fontWeight: 700,
                       cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
                     }}
                   >
-                    <i className="fa-solid fa-vial-circle-check" /> {lang === 'vi' ? 'Kiểm tra cú pháp' : 'Test Syntax'}
+                    {simLoading ? (
+                      <i className="fa-solid fa-spinner fa-spin" />
+                    ) : (
+                      <i className="fa-solid fa-bolt" />
+                    )}
+                    {lang === 'vi' ? 'Chạy Thử' : 'Simulate'}
                   </button>
                 </div>
 
-                <textarea
-                  rows={6}
-                  required
-                  value={formData.sec_rule}
-                  onChange={(e) => {
-                    setFormData({ ...formData, sec_rule: e.target.value });
-                    setSyntaxCheck(null);
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: '6px',
-                    background: '#0f172a',
-                    border: '1px solid #cbd5e1',
-                    color: '#34d399',
-                    fontFamily: 'monospace',
-                    fontSize: '12px',
-                    lineHeight: 1.4,
-                  }}
-                />
-
-                {syntaxCheck && (
+                {/* Simulator Live Result Card */}
+                {simResult && (
                   <div
                     style={{
-                      marginTop: '6px',
-                      padding: '8px 12px',
-                      borderRadius: '4px',
+                      marginTop: '10px',
+                      padding: '10px 14px',
+                      borderRadius: '6px',
+                      background: simResult.matched ? 'rgba(239, 68, 68, 0.15)' : 'rgba(34, 197, 94, 0.15)',
+                      border: `1px solid ${simResult.matched ? '#ef4444' : '#22c55e'}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
                       fontSize: '12px',
-                      background: syntaxCheck.valid ? '#f0fdf4' : '#fef2f2',
-                      color: syntaxCheck.valid ? '#16a34a' : '#dc2626',
-                      border: `1px solid ${syntaxCheck.valid ? '#bbf7d0' : '#fecaca'}`,
-                      fontWeight: 600,
                     }}
                   >
-                    <i className={syntaxCheck.valid ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation'} />{' '}
-                    {syntaxCheck.message || syntaxCheck.error}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <i
+                        className={simResult.matched ? 'fa-solid fa-shield-virus' : 'fa-solid fa-shield-check'}
+                        style={{ color: simResult.matched ? '#f87171' : '#4ade80', fontSize: '15px' }}
+                      />
+                      <div>
+                        <span style={{ fontWeight: 700, color: simResult.matched ? '#fca5a5' : '#86efac' }}>
+                          {simResult.matched ? (lang === 'vi' ? 'KẾT QUẢ: BỊ CHẶN (MATCHED)' : 'RESULT: BLOCKED (MATCHED)') : (lang === 'vi' ? 'KẾT QUẢ: CHO PHÉP QUA (SAFE)' : 'RESULT: PASSED (SAFE)')}
+                        </span>
+                        <div style={{ color: '#cbd5e1', fontSize: '11.5px', marginTop: '2px' }}>
+                          {simResult.message}
+                        </div>
+                      </div>
+                    </div>
+                    {simResult.matched && (
+                      <span
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '4px',
+                          background: '#dc2626',
+                          color: '#fff',
+                          fontWeight: 700,
+                          fontSize: '11px',
+                          fontFamily: 'monospace',
+                        }}
+                      >
+                        {simResult.action || '403 Forbidden'}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>
+              {/* Form Action Buttons */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}

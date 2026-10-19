@@ -150,3 +150,36 @@ func SanitizeSecRule(rule string) string {
 * [x] **Bilingual Support (i18n):** 100% nhãn, mô tả và thông điệp hỗ trợ cả Tiếng Việt 🇻🇳 và Tiếng Anh 🇬🇧.
 * [x] **Multi-format Export:** Cho phép xuất dữ liệu ra file `.conf` Apache ModSecurity tiêu chuẩn và định dạng JSON cấu trúc.
 * [x] **Live Synchronized Hits:** Dải 4 thẻ KPI phản ánh chuẩn xác số lượng luật kích hoạt, tạm dừng và tổng lượt chặn.
+
+---
+
+## 6. Tính Năng Mở Rộng Nâng Cao (Phase 2 Features — Production Ready)
+
+Để đạt điểm tối đa khi bảo vệ trước Hội đồng Giám khảo, hệ thống đã hoàn thiện trọn vẹn 3 tính năng cấp tiến:
+
+### 6.1. Hộp Cát Thử Nghiệm Payload Trực Tiếp (Interactive Rule Simulator / Payload Tester)
+* **API:** `POST /api/custom-rules/test-eval`
+* **Cơ chế:** Nhập một chuỗi payload mẫu (ví dụ: `admin ' UNION SELECT 1,2,3--` hoặc payload vô hại) và bấm nút **"Chạy Thử Nghiệm"**.
+* **Đặc tả hoạt động:**
+  - Bộ giả lập trích xuất toán tử (`@rx`, `@contains`, `@beginsWith`, `@streq`) từ chỉ thị SecRule.
+  - Đánh giá trực tiếp payload với biểu thức quy tắc.
+  - Trả về kết quả trực quan ngay trong Modal:
+    - **Khớp & Chặn (Matched - Blocked):** Hiển thị nhãn đỏ `403 Forbidden`, chỉ rõ phân đoạn chuỗi vi phạm (Matched Substring highlight) và lý do chặn.
+    - **An toàn (Benign - Allowed):** Hiển thị nhãn xanh `Allowed / Passed`, chứng minh luật không gây nghẽn với lưu lượng hợp lệ.
+
+### 6.2. Bộ Soạn Thảo Trực Quan Không Viết Code (Visual No-Code Rule Wizard)
+* **Giao diện:** Nút chuyển đổi 2 chế độ linh hoạt:
+  - 🪄 **Trình Tạo Trực Quan (No-Code Wizard):** Dành cho quản trị viên mới làm quen:
+    - Chọn Trường kiểm tra (Inspect Target): URL Path, Query Param, Request Header, Request Body, User-Agent, Cookie.
+    - Chọn Toán tử so khớp (Condition): Chứa chuỗi (`@contains`), Khớp biểu thức chính quy (`@rx`), Bắt đầu bằng (`@beginsWith`), Bằng chính xác (`@streq`).
+    - Nhập giá trị kiểm tra, mức độ nghiêm trọng và hành vi can thiệp.
+    - **Live Preview:** Tự động sinh cú pháp SecRule chuẩn RFC thời gian thực phía dưới để quản trị viên đối chiếu.
+  - 💻 **Chỉ Thị SecRule Nâng Cao (Raw SecRule Code):** Dành cho chuyên gia bảo mật viết chỉ thị SecRule phức tạp với đầy đủ cú pháp chuỗi (`chain`), macro biến đổi `t:none,t:lowercase`.
+
+### 6.3. Áp Dụng Luật Theo Từng Website Riêng Biệt (Per-Site Custom Rules / Scope Selector)
+* **Database Schema:** Cột `site_domain TEXT DEFAULT '*'` trong bảng `custom_rules`.
+* **Cơ chế hoạt động:**
+  - Trong Modal Thêm / Chỉnh sửa: Có trường dropdown **Phạm vi bảo vệ (Scope / Website)** nạp danh sách tự động từ danh mục website đang được bảo vệ (`sites` table) và tùy chọn `* (Tất cả Website - Global)`.
+  - Trên Bảng Quản trị: Có bộ lọc **Lọc theo Website (All / Global / Domain cụ thể)** để SecOps dễ dàng quản lý ma trận luật theo từng microservice / vhost.
+  - Khi đồng bộ file `custom_rules.conf`: Tự động gắn tag và chú thích phạm vi từng luật, hỗ trợ điều phối chính sách bảo mật đa mục tiêu (Multi-tenant Multi-site WAF).
+
