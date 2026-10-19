@@ -50,6 +50,10 @@ export default function WebsiteList({ stats = {} }) {
   const [testingWafStates, setTestingWafStates] = useState({});
   const [testModalData, setTestModalData] = useState(null);
 
+  // Per-Site Custom Rules Integration
+  const [customRules, setCustomRules] = useState([]);
+  const [siteRulesModal, setSiteRulesModal] = useState(null);
+
   // Modal State
   const [showModal, setShowModal] = useState(false);
   const [editingSite, setEditingSite] = useState(null);
@@ -177,8 +181,12 @@ export default function WebsiteList({ stats = {} }) {
   const loadSites = async (showSpinner = false) => {
     try {
       if (showSpinner) setLoading(true);
-      const data = await wafApi.sites();
-      setSites(Array.isArray(data) ? data : []);
+      const [sitesData, rulesData] = await Promise.all([
+        wafApi.sites(),
+        wafApi.customRules().catch(() => []),
+      ]);
+      setSites(Array.isArray(sitesData) ? sitesData : []);
+      setCustomRules(Array.isArray(rulesData) ? rulesData : []);
     } catch (err) {
       showToast((lang === 'vi' ? 'Không thể tải danh sách website: ' : 'Failed to fetch websites: ') + (err.message || err), 'err');
     } finally {
@@ -963,6 +971,45 @@ export default function WebsiteList({ stats = {} }) {
                             <i className="fa-solid fa-arrow-up-right-from-square"></i>
                           </a>
                         </div>
+
+                        {/* Per-Site Custom Rules Scoping Pill */}
+                        {(() => {
+                          const siteDomain = (site.domain || '').toLowerCase().trim();
+                          const scopedRules = customRules.filter(
+                            (r) => (r.site_domain || '').toLowerCase().trim() === siteDomain
+                          );
+                          const hasScoped = scopedRules.length > 0;
+                          return (
+                            <div style={{ marginTop: '5px' }}>
+                              <button
+                                type="button"
+                                onClick={() => setSiteRulesModal({ site, scopedRules })}
+                                style={{
+                                  border: hasScoped ? '1px solid #c7d2fe' : '1px solid #e2e8f0',
+                                  background: hasScoped ? '#eef2ff' : '#f8fafc',
+                                  color: hasScoped ? '#4338ca' : '#64748b',
+                                  borderRadius: '5px',
+                                  padding: '2px 7px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  transition: 'all 0.15s ease',
+                                }}
+                                title={lang === 'vi' ? 'Bấm để quản lý các quy tắc WAF riêng cho domain này' : 'Click to inspect custom WAF rules attached to this domain'}
+                              >
+                                <i className="fa-solid fa-code-branch" style={{ fontSize: '9.5px', color: hasScoped ? '#6366f1' : '#94a3b8' }}></i>
+                                <span>
+                                  {hasScoped
+                                    ? `${scopedRules.length} ${lang === 'vi' ? 'luật riêng' : 'scoped'}`
+                                    : (lang === 'vi' ? '🛡️ Toàn cục (Global)' : '🛡️ Global CRS')}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Upstream Target */}
@@ -2625,6 +2672,247 @@ export default function WebsiteList({ stats = {} }) {
               >
                 <i className={`fa-solid ${actionLoading ? 'fa-spinner fa-spin' : 'fa-check'}`}></i>
                 <span>{t('ws_ssl_btn_apply')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6.5. MODAL: PER-SITE CUSTOM RULES INSPECTOR */}
+      {siteRulesModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 99999,
+            padding: '16px',
+            animation: 'fadeInPanel 0.2s ease',
+          }}
+          onClick={() => setSiteRulesModal(null)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              width: '100%',
+              maxWidth: '680px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              maxHeight: '90vh',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                padding: '16px 20px',
+                borderBottom: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    background: '#e0e7ff',
+                    color: '#4338ca',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '15px',
+                  }}
+                >
+                  <i className="fa-solid fa-code-branch"></i>
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                    {lang === 'vi' ? 'Quy Tắc Tùy Biến Cho Website' : 'Domain-Specific WAF Rules'}
+                  </h3>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '1px' }}>
+                    {siteRulesModal.site?.name} — <code style={{ color: '#2563eb', fontWeight: 700 }}>{siteRulesModal.site?.domain}</code>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSiteRulesModal(null)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#94a3b8',
+                  fontSize: '18px',
+                  cursor: 'pointer',
+                  padding: '4px',
+                }}
+              >
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* Summary Banner */}
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ fontSize: '12px', color: '#475569' }}>
+                  {lang === 'vi'
+                    ? 'Chính sách bảo mật: Website này được bảo vệ bởi toàn bộ bộ luật CRS toàn cục kèm theo các quy tắc tùy biến riêng bên dưới.'
+                    : 'Defense Policy: This domain is shielded by all global CRS rules plus the domain-scoped custom rules listed below.'}
+                </div>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '3px 9px',
+                    borderRadius: '6px',
+                    background: siteRulesModal.scopedRules?.length > 0 ? '#eff6ff' : '#f1f5f9',
+                    color: siteRulesModal.scopedRules?.length > 0 ? '#1d4ed8' : '#64748b',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {siteRulesModal.scopedRules?.length || 0} {lang === 'vi' ? 'luật riêng' : 'scoped'}
+                </span>
+              </div>
+
+              {/* Rules List */}
+              {siteRulesModal.scopedRules?.length === 0 ? (
+                <div
+                  style={{
+                    padding: '30px 20px',
+                    textAlign: 'center',
+                    background: '#ffffff',
+                    border: '1px dashed #cbd5e1',
+                    borderRadius: '8px',
+                  }}
+                >
+                  <i className="fa-solid fa-shield-halved" style={{ fontSize: '28px', color: '#cbd5e1', marginBottom: '8px', display: 'block' }}></i>
+                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#334155' }}>
+                    {lang === 'vi' ? 'Chưa có quy tắc WAF tùy biến riêng cho tên miền này' : 'No domain-scoped custom rules yet'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                    {lang === 'vi'
+                      ? 'Website đang sử dụng chính sách bảo vệ toàn cục (Global Rules). Bạn có thể thêm luật riêng từ trang Custom Rules.'
+                      : 'This website is protected under global gateway rules. You can define per-site rules in the Custom Rules console.'}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {siteRulesModal.scopedRules.map((r) => (
+                    <div
+                      key={r.id || r.rule_id}
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '8px',
+                        padding: '10px 14px',
+                        background: '#ffffff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            fontFamily: 'monospace',
+                            padding: '2px 6px',
+                            borderRadius: '4px',
+                            background: '#0f172a',
+                            color: '#38bdf8',
+                          }}
+                        >
+                          #{r.rule_id}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>{r.name}</div>
+                          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{r.description || r.sec_rule}</div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span
+                          style={{
+                            fontSize: '10.5px',
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: '4px',
+                            background: r.severity === 'CRITICAL' ? '#fee2e2' : '#fef3c7',
+                            color: r.severity === 'CRITICAL' ? '#991b1b' : '#92400e',
+                          }}
+                        >
+                          {r.severity}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '10.5px',
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: '4px',
+                            background: r.enabled ? '#ecfdf5' : '#f1f5f9',
+                            color: r.enabled ? '#047857' : '#64748b',
+                          }}
+                        >
+                          {r.enabled ? (lang === 'vi' ? 'Bật' : 'Enabled') : (lang === 'vi' ? 'Tắt' : 'Disabled')}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              style={{
+                padding: '12px 20px',
+                borderTop: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <div style={{ fontSize: '11px', color: '#64748b' }}>
+                <i className="fa-solid fa-info-circle" style={{ marginRight: '4px', color: '#3b82f6' }}></i>
+                {lang === 'vi' ? 'Để thêm mới hoặc chỉnh sửa quy tắc, vui lòng mở trang Quản Lý Quy Tắc (Custom Rules).' : 'To manage or add rules, visit the Custom Rules tab.'}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSiteRulesModal(null)}
+                style={{
+                  padding: '7px 16px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#475569',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {lang === 'vi' ? 'Đóng' : 'Close'}
               </button>
             </div>
           </div>
