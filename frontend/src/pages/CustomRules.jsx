@@ -1014,27 +1014,78 @@ export default function CustomRules() {
 
       {subTab === 'rules' && (
         <>
-          {/* Virtual Patching Presets Bar */}
+          {/* Virtual Patching Presets Bar - Executive Arsenal Design */}
           <div
             style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: '8px',
-              padding: '12px 16px',
-              marginBottom: '14px',
+              background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
+              border: '1px solid #cbd5e1',
+              borderRadius: '12px',
+              padding: '16px 20px',
+              marginBottom: '16px',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
+              position: 'relative',
+              overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <i className="fa-solid fa-shield-virus" style={{ color: '#ea580c' }} />
-                <span>{lang === 'vi' ? 'Kho Vũ Khí Vá Lỗ Hổng 1-Chạm (Virtual Patching Presets):' : 'Virtual Patching 1-Click Presets:'}</span>
-              </span>
-              <span style={{ fontSize: '11px', color: '#64748b' }}>
-                {lang === 'vi' ? 'Click để tự động tạo luật SecRule ứng phó khẩn cấp' : 'Click to auto-generate emergency SecRule'}
+            <div
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: '3px',
+                background: 'linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #f59e0b)',
+              }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '8px',
+                    background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+                    color: '#ffffff',
+                    fontSize: '13px',
+                    boxShadow: '0 2px 6px rgba(234,88,12,0.3)',
+                  }}
+                >
+                  <i className="fa-solid fa-bolt-lightning" />
+                </span>
+                <div>
+                  <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', letterSpacing: '0.2px' }}>
+                    {lang === 'vi' ? 'KHO VŨ KHÍ VÁ LỖ HỔNG KHẨN CẤP (1-CLICK VIRTUAL PATCHING)' : 'VIRTUAL PATCHING & THREAT DEFENSE ARSENAL'}
+                  </span>
+                  <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '1px' }}>
+                    {lang === 'vi'
+                      ? 'Áp dụng tức thì các mẫu ModSec SecRule chuẩn RFC để đối phó Zero-Day CVE và tấn công OWASP'
+                      : 'Instantly apply RFC-compliant SecRule presets to counter Zero-Day CVEs and OWASP attack vectors'}
+                  </div>
+                </div>
+              </div>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  color: '#475569',
+                  background: '#ffffff',
+                  padding: '4px 10px',
+                  borderRadius: '20px',
+                  border: '1px solid #cbd5e1',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <i className="fa-solid fa-wand-magic-sparkles" style={{ color: '#8b5cf6' }} />
+                {lang === 'vi' ? '1-Chạm sinh luật' : '1-Click Auto Deploy'}
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               {VIRTUAL_PATCHING_PRESETS.map((p) => (
                 <button
                   key={p.key}
@@ -1042,389 +1093,475 @@ export default function CustomRules() {
                   onClick={() => applyRulePreset(p)}
                   title={p.description}
                   style={{
-                    padding: '5px 10px',
-                    borderRadius: '6px',
-                    border: `1px solid ${p.color}40`,
+                    padding: '7px 14px',
+                    borderRadius: '8px',
+                    border: `1px solid ${p.color}35`,
                     background: '#ffffff',
                     color: p.color,
-                    fontSize: '11.5px',
+                    fontSize: '12px',
                     fontWeight: 700,
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
-                    transition: 'all 0.15s ease',
+                    gap: '8px',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                    transition: 'all 0.18s cubic-bezier(0.4, 0, 0.2, 1)',
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.background = p.bg;
-                    e.currentTarget.style.transform = 'translateY(-1px)';
+                    e.currentTarget.style.borderColor = p.color;
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.boxShadow = `0 4px 12px ${p.color}25`;
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.background = '#ffffff';
+                    e.currentTarget.style.borderColor = `${p.color}35`;
                     e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.04)';
                   }}
                 >
-                  <i className={`fa-solid ${p.icon}`} style={{ fontSize: '11px' }} />
+                  <span
+                    style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '5px',
+                      background: p.bg,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '10.5px',
+                      color: p.color,
+                    }}
+                  >
+                    <i className={`fa-solid ${p.icon}`} />
+                  </span>
                   <span>{p.badge}</span>
                 </button>
               ))}
             </div>
           </div>
-          {/* Filter and Search Bar (Light Card) */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '12px',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          marginBottom: '14px',
-          padding: '12px 16px',
-          background: '#ffffff',
-          borderRadius: '10px',
-          border: '1px solid #e2e8f0',
-        }}
-      >
-        <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>
-          <i
-            className="fa-solid fa-magnifying-glass"
-            style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontSize: '12px' }}
-          />
-          <input
-            type="text"
-            placeholder={lang === 'vi' ? 'Tìm kiếm theo Tên rule, ID, nội dung SecRule...' : 'Search by Rule Name, ID, SecRule directive...'}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+
+          {/* Filter and Search Bar (Polished Executive Card) */}
+          <div
             style={{
-              width: '100%',
-              padding: '8px 12px 8px 34px',
-              borderRadius: '6px',
-              background: '#f8fafc',
-              border: '1px solid #cbd5e1',
-              color: '#0f172a',
-              fontSize: '12.5px',
-              outline: 'none',
+              display: 'flex',
+              gap: '12px',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              marginBottom: '16px',
+              padding: '12px 18px',
+              background: '#ffffff',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             }}
-          />
-        </div>
+          >
+            <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>
+              <i
+                className="fa-solid fa-magnifying-glass"
+                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontSize: '12px' }}
+              />
+              <input
+                type="text"
+                placeholder={lang === 'vi' ? 'Tìm kiếm theo Tên rule, ID, nội dung SecRule...' : 'Search by Rule Name, ID, SecRule directive...'}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px 8px 34px',
+                  borderRadius: '6px',
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  color: '#0f172a',
+                  fontSize: '12.5px',
+                  outline: 'none',
+                }}
+              />
+            </div>
 
-        <select
-          value={severityFilter}
-          onChange={(e) => setSeverityFilter(e.target.value)}
-          style={{
-            padding: '8px 12px',
-            borderRadius: '6px',
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            color: '#334155',
-            fontSize: '12.5px',
-            outline: 'none',
-          }}
-        >
-          <option value="all">{lang === 'vi' ? 'Tất cả Mức độ' : 'All Severities'}</option>
-          <option value="CRITICAL">CRITICAL ({lang === 'vi' ? 'Cực kỳ nghiêm trọng - 2' : 'Critical - 2'})</option>
-          <option value="ERROR">ERROR / HIGH ({lang === 'vi' ? 'Lỗi cao - 3' : 'High / Error - 3'})</option>
-          <option value="WARNING">WARNING / MEDIUM ({lang === 'vi' ? 'Cảnh báo - 4' : 'Warning - 4'})</option>
-          <option value="NOTICE">NOTICE / LOW ({lang === 'vi' ? 'Ghi nhận - 5' : 'Notice - 5'})</option>
-        </select>
+            <select
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value)}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '6px',
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                color: '#334155',
+                fontSize: '12.5px',
+                outline: 'none',
+                fontWeight: 600,
+              }}
+            >
+              <option value="all">{lang === 'vi' ? 'Tất cả Mức độ' : 'All Severities'}</option>
+              <option value="CRITICAL">CRITICAL ({lang === 'vi' ? 'Cực kỳ nghiêm trọng - 2' : 'Critical - 2'})</option>
+              <option value="ERROR">ERROR / HIGH ({lang === 'vi' ? 'Lỗi cao - 3' : 'High / Error - 3'})</option>
+              <option value="WARNING">WARNING / MEDIUM ({lang === 'vi' ? 'Cảnh báo - 4' : 'Warning - 4'})</option>
+              <option value="NOTICE">NOTICE / LOW ({lang === 'vi' ? 'Ghi nhận - 5' : 'Notice - 5'})</option>
+            </select>
 
-        <select
-          value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-          style={{
-            padding: '8px 12px',
-            borderRadius: '6px',
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            color: '#334155',
-            fontSize: '12.5px',
-            outline: 'none',
-          }}
-        >
-          <option value="all">{lang === 'vi' ? 'Tất cả Hành vi' : 'All Actions'}</option>
-          <option value="deny">{lang === 'vi' ? 'Chặn (403 Deny)' : 'Block (403 Deny)'}</option>
-          <option value="drop">{lang === 'vi' ? 'Ngắt kết nối (Drop)' : 'Silent Drop'}</option>
-          <option value="allow">{lang === 'vi' ? 'Cho phép (Allow)' : 'Allow'}</option>
-        </select>
+            <select
+              value={actionFilter}
+              onChange={(e) => setActionFilter(e.target.value)}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '6px',
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                color: '#334155',
+                fontSize: '12.5px',
+                outline: 'none',
+                fontWeight: 600,
+              }}
+            >
+              <option value="all">{lang === 'vi' ? 'Tất cả Hành vi' : 'All Actions'}</option>
+              <option value="deny">{lang === 'vi' ? 'Chặn (403 Deny)' : 'Block (403 Deny)'}</option>
+              <option value="drop">{lang === 'vi' ? 'Ngắt kết nối (Drop)' : 'Silent Drop'}</option>
+              <option value="allow">{lang === 'vi' ? 'Cho phép (Allow)' : 'Allow'}</option>
+            </select>
 
-        <select
-          value={siteFilter}
-          onChange={(e) => setSiteFilter(e.target.value)}
-          style={{
-            padding: '8px 12px',
-            borderRadius: '6px',
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            color: '#334155',
-            fontSize: '12.5px',
-            outline: 'none',
-          }}
-        >
-          <option value="all">{lang === 'vi' ? '🌍 Tất cả Website' : '🌍 All Websites'}</option>
-          <option value="*">{lang === 'vi' ? 'Toàn cục (Global *)' : 'Global (*)'}</option>
-          {sites.map((s) => (
-            <option key={s.id} value={s.domain}>
-              🌐 {s.domain}
-            </option>
-          ))}
-        </select>
+            <select
+              value={siteFilter}
+              onChange={(e) => setSiteFilter(e.target.value)}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '6px',
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                color: '#334155',
+                fontSize: '12.5px',
+                outline: 'none',
+                fontWeight: 600,
+              }}
+            >
+              <option value="all">{lang === 'vi' ? 'Tất cả Website' : 'All Websites'}</option>
+              <option value="*">{lang === 'vi' ? '🌍 Toàn cục (Global)' : '🌍 Global Scope'}</option>
+              {sites.map((s) => (
+                <option key={s.id} value={s.domain}>
+                  🌐 {s.domain}
+                </option>
+              ))}
+            </select>
 
-        <button
-          onClick={loadRules}
-          style={{
-            padding: '8px 14px',
-            borderRadius: '6px',
-            background: '#f8fafc',
-            border: '1px solid #cbd5e1',
-            color: '#475569',
-            fontSize: '12.5px',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontWeight: 600,
-          }}
-          title={lang === 'vi' ? 'Tải lại danh sách' : 'Refresh list'}
-        >
-          <i className="fa-solid fa-arrows-rotate" /> {lang === 'vi' ? 'Làm mới' : 'Refresh'}
-        </button>
-      </div>
+            <button
+              onClick={loadRules}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '6px',
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                color: '#475569',
+                fontSize: '12.5px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontWeight: 600,
+                transition: 'all 0.15s',
+              }}
+              title={lang === 'vi' ? 'Tải lại danh sách' : 'Refresh list'}
+            >
+              <i className="fa-solid fa-arrows-rotate" /> {lang === 'vi' ? 'Làm mới' : 'Refresh'}
+            </button>
+          </div>
 
-      {/* Rules Table (Light Card) */}
-      <div
-        style={{
-          background: '#ffffff',
-          borderRadius: '10px',
-          border: '1px solid #e2e8f0',
-          overflow: 'hidden',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-        }}
-      >
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ background: '#f8fafc', color: '#64748b', borderBottom: '1px solid #e2e8f0' }}>
-                <th style={{ padding: '12px 16px', fontWeight: 700, width: '90px', fontSize: '11.5px', textTransform: 'uppercase' }}>Rule ID</th>
-                <th style={{ padding: '12px 16px', fontWeight: 700, fontSize: '11.5px', textTransform: 'uppercase' }}>{lang === 'vi' ? 'Tên Quy Tắc & Mục Đích' : 'Rule Name & Scope'}</th>
-                <th style={{ padding: '12px 16px', fontWeight: 700, width: '110px', fontSize: '11.5px', textTransform: 'uppercase' }}>{lang === 'vi' ? 'Giai đoạn' : 'Phase'}</th>
-                <th style={{ padding: '12px 16px', fontWeight: 700, width: '120px', fontSize: '11.5px', textTransform: 'uppercase' }}>{lang === 'vi' ? 'Mức độ' : 'Severity'}</th>
-                <th style={{ padding: '12px 16px', fontWeight: 700, width: '110px', fontSize: '11.5px', textTransform: 'uppercase' }}>{lang === 'vi' ? 'Hành vi' : 'Action'}</th>
-                <th style={{ padding: '12px 16px', fontWeight: 700, width: '110px', fontSize: '11.5px', textTransform: 'uppercase' }}>{lang === 'vi' ? 'Trạng thái' : 'Status'}</th>
-                <th style={{ padding: '12px 16px', fontWeight: 700, width: '120px', textAlign: 'center', fontSize: '11.5px', textTransform: 'uppercase' }}>{lang === 'vi' ? 'Thao tác' : 'Actions'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
-                    <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: '8px' }} /> {lang === 'vi' ? 'Đang tải danh sách quy tắc WAF...' : 'Loading WAF custom rules...'}
-                  </td>
-                </tr>
-              ) : filteredRules.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
-                    <i className="fa-solid fa-filter" style={{ marginRight: '8px' }} /> {lang === 'vi' ? 'Không tìm thấy quy tắc nào khớp với bộ lọc' : 'No rules match filter criteria'}
-                  </td>
-                </tr>
-              ) : (
-                filteredRules.map((rule) => {
-                  const isCritical = rule.severity === 'CRITICAL';
-                  const isHigh = rule.severity === 'HIGH';
-                  const isMedium = rule.severity === 'MEDIUM';
-
-                  return (
-                    <tr
-                      key={rule.id}
-                      style={{
-                        borderBottom: '1px solid #f1f5f9',
-                        background: rule.enabled ? '#ffffff' : '#f8fafc',
-                        opacity: rule.enabled ? 1 : 0.65,
-                        transition: 'background 0.15s',
-                      }}
-                    >
-                      <td style={{ padding: '12px 16px' }}>
-                        <span
-                          style={{
-                            fontFamily: 'monospace',
-                            fontWeight: 700,
-                            padding: '3px 8px',
-                            borderRadius: '4px',
-                            background: '#f1f5f9',
-                            color: '#2563eb',
-                            border: '1px solid #e2e8f0',
-                            fontSize: '12px',
-                          }}
-                        >
-                          {rule.rule_id}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span style={{ fontWeight: 600, color: '#0f172a' }}>
-                            {rule.name}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: '10.5px',
-                              padding: '1px 6px',
-                              borderRadius: '4px',
-                              fontWeight: 700,
-                              background: (!rule.site_domain || rule.site_domain === '*') ? '#f1f5f9' : '#ecfdf5',
-                              color: (!rule.site_domain || rule.site_domain === '*') ? '#475569' : '#059669',
-                              border: `1px solid ${(!rule.site_domain || rule.site_domain === '*') ? '#e2e8f0' : '#a7f3d0'}`,
-                            }}
-                          >
-                            {(!rule.site_domain || rule.site_domain === '*') ? (lang === 'vi' ? '🌍 Toàn cục (Global)' : '🌍 Global') : `🌐 ${rule.site_domain}`}
-                          </span>
-                        </div>
-                        {rule.description && (
-                          <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
-                            {rule.description}
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            fontWeight: 600,
-                            background: rule.phase === 1 ? '#e0f2fe' : '#ede9fe',
-                            color: rule.phase === 1 ? '#0369a1' : '#6d28d9',
-                            border: `1px solid ${rule.phase === 1 ? '#bae6fd' : '#ddd6fe'}`,
-                          }}
-                        >
-                          Phase {rule.phase} ({rule.phase === 1 ? 'Header' : 'Body'})
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            fontWeight: 700,
-                            background: isCritical
-                              ? '#fee2e2'
-                              : isHigh
-                              ? '#ffedd5'
-                              : isMedium
-                              ? '#fef9c3'
-                              : '#dbeafe',
-                            color: isCritical
-                              ? '#b91c1c'
-                              : isHigh
-                              ? '#c2410c'
-                              : isMedium
-                              ? '#a16207'
-                              : '#1d4ed8',
-                            border: `1px solid ${
-                              isCritical ? '#fecaca' : isHigh ? '#fed7aa' : isMedium ? '#fef08a' : '#bfdbfe'
-                            }`,
-                          }}
-                        >
-                          {rule.severity || 'CRITICAL'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span
-                          style={{
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            color: rule.action === 'deny' ? '#dc2626' : rule.action === 'drop' ? '#7c3aed' : '#16a34a',
-                          }}
-                        >
-                          {rule.action === 'deny' ? '403 Deny' : rule.action === 'drop' ? 'Drop' : 'Allow'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <button
-                          onClick={() => handleToggle(rule)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '4px 10px',
-                            borderRadius: '12px',
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            border: `1px solid ${rule.enabled ? '#bbf7d0' : '#e2e8f0'}`,
-                            cursor: 'pointer',
-                            background: rule.enabled ? '#f0fdf4' : '#f8fafc',
-                            color: rule.enabled ? '#16a34a' : '#64748b',
-                          }}
-                        >
-                          <span
-                            style={{
-                              width: '6px',
-                              height: '6px',
-                              borderRadius: '50%',
-                              background: rule.enabled ? '#16a34a' : '#94a3b8',
-                            }}
-                          />
-                          {rule.enabled ? (lang === 'vi' ? 'Kích hoạt' : 'Enabled') : (lang === 'vi' ? 'Tạm tắt' : 'Disabled')}
-                        </button>
-                      </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                        <div style={{ display: 'inline-flex', gap: '6px' }}>
-                          <button
-                            onClick={() => {
-                              setViewingCode(rule);
-                              setShowCodeModal(true);
-                            }}
-                            title={lang === 'vi' ? 'Xem mã SecRule' : 'View SecRule Code'}
-                            style={{
-                              padding: '5px 8px',
-                              borderRadius: '4px',
-                              background: '#ffffff',
-                              border: '1px solid #cbd5e1',
-                              color: '#475569',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <i className="fa-solid fa-code" />
-                          </button>
-                          <button
-                            onClick={() => openEditModal(rule)}
-                            title={lang === 'vi' ? 'Chỉnh sửa rule' : 'Edit Rule'}
-                            style={{
-                              padding: '5px 8px',
-                              borderRadius: '4px',
-                              background: '#ffffff',
-                              border: '1px solid #cbd5e1',
-                              color: '#2563eb',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <i className="fa-solid fa-pen-to-square" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(rule)}
-                            title={lang === 'vi' ? 'Xóa rule' : 'Delete Rule'}
-                            style={{
-                              padding: '5px 8px',
-                              borderRadius: '4px',
-                              background: '#ffffff',
-                              border: '1px solid #cbd5e1',
-                              color: '#dc2626',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <i className="fa-solid fa-trash-can" />
-                          </button>
-                        </div>
+          {/* Rules Table (Executive Grade Light Card) */}
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              overflow: 'hidden',
+              boxShadow: '0 2px 6px rgba(0,0,0,0.03)',
+            }}
+          >
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', color: '#475569', borderBottom: '1px solid #e2e8f0' }}>
+                    <th style={{ padding: '12px 16px', fontWeight: 800, width: '100px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Rule ID</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{lang === 'vi' ? 'Tên Quy Tắc & Mục Đích' : 'Rule Name & Scope'}</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 800, width: '140px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{lang === 'vi' ? 'Giai đoạn' : 'Phase'}</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 800, width: '130px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{lang === 'vi' ? 'Mức độ' : 'Severity'}</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 800, width: '120px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{lang === 'vi' ? 'Hành vi' : 'Action'}</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 800, width: '115px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{lang === 'vi' ? 'Trạng thái' : 'Status'}</th>
+                    <th style={{ padding: '12px 16px', fontWeight: 800, width: '125px', textAlign: 'center', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{lang === 'vi' ? 'Thao tác' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
+                        <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: '8px' }} /> {lang === 'vi' ? 'Đang tải danh sách quy tắc WAF...' : 'Loading WAF custom rules...'}
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </>
-  )}
+                  ) : filteredRules.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
+                        <i className="fa-solid fa-filter" style={{ marginRight: '8px' }} /> {lang === 'vi' ? 'Không tìm thấy quy tắc nào khớp với bộ lọc' : 'No rules match filter criteria'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRules.map((rule) => {
+                      const isCritical = rule.severity === 'CRITICAL';
+                      const isHigh = rule.severity === 'HIGH' || rule.severity === 'ERROR';
+                      const isMedium = rule.severity === 'MEDIUM' || rule.severity === 'WARNING';
+
+                      return (
+                        <tr
+                          key={rule.id}
+                          style={{
+                            borderBottom: '1px solid #f1f5f9',
+                            background: rule.enabled ? '#ffffff' : '#f8fafc',
+                            opacity: rule.enabled ? 1 : 0.7,
+                            transition: 'background 0.15s',
+                          }}
+                        >
+                          <td style={{ padding: '12px 16px' }}>
+                            <span
+                              style={{
+                                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                                fontWeight: 800,
+                                padding: '4px 9px',
+                                borderRadius: '6px',
+                                background: '#eff6ff',
+                                color: '#1d4ed8',
+                                border: '1px solid #bfdbfe',
+                                fontSize: '12px',
+                                letterSpacing: '0.4px',
+                                boxShadow: '0 1px 2px rgba(29, 78, 216, 0.05)',
+                              }}
+                            >
+                              #{rule.rule_id}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '13px' }}>
+                                {rule.name}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '2px 8px',
+                                  borderRadius: '6px',
+                                  fontWeight: 700,
+                                  background: (!rule.site_domain || rule.site_domain === '*') ? '#f1f5f9' : '#ecfdf5',
+                                  color: (!rule.site_domain || rule.site_domain === '*') ? '#475569' : '#047857',
+                                  border: `1px solid ${(!rule.site_domain || rule.site_domain === '*') ? '#cbd5e1' : '#a7f3d0'}`,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                              >
+                                {(!rule.site_domain || rule.site_domain === '*') ? (
+                                  <>
+                                    <i className="fa-solid fa-earth-americas" style={{ fontSize: '10px', color: '#64748b' }} />
+                                    <span>{lang === 'vi' ? 'Toàn cục (Global)' : 'Global'}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <i className="fa-solid fa-globe" style={{ fontSize: '10px', color: '#059669' }} />
+                                    <span>{rule.site_domain}</span>
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                            {rule.description && (
+                              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px', lineHeight: 1.4 }}>
+                                {rule.description}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <span
+                              style={{
+                                fontSize: '11.5px',
+                                padding: '3px 10px',
+                                borderRadius: '6px',
+                                fontWeight: 700,
+                                whiteSpace: 'nowrap',
+                                background: rule.phase === 1 ? '#f0f9ff' : '#faf5ff',
+                                color: rule.phase === 1 ? '#0369a1' : '#7e22ce',
+                                border: `1px solid ${rule.phase === 1 ? '#bae6fd' : '#e9d5ff'}`,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              <i className={`fa-solid ${rule.phase === 1 ? 'fa-arrow-right-to-bracket' : 'fa-file-lines'}`} style={{ fontSize: '10px' }} />
+                              <span>Phase {rule.phase} · {rule.phase === 1 ? 'Header' : 'Body'}</span>
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                fontWeight: 800,
+                                letterSpacing: '0.3px',
+                                whiteSpace: 'nowrap',
+                                background: isCritical
+                                  ? '#fef2f2'
+                                  : isHigh
+                                  ? '#fff7ed'
+                                  : isMedium
+                                  ? '#fefce8'
+                                  : '#eff6ff',
+                                color: isCritical
+                                  ? '#b91c1c'
+                                  : isHigh
+                                  ? '#c2410c'
+                                  : isMedium
+                                  ? '#a16207'
+                                  : '#1d4ed8',
+                                border: `1px solid ${
+                                  isCritical ? '#fecaca' : isHigh ? '#fed7aa' : isMedium ? '#fef08a' : '#bfdbfe'
+                                }`,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              <i className={`fa-solid ${isCritical ? 'fa-fire' : isHigh ? 'fa-triangle-exclamation' : isMedium ? 'fa-circle-exclamation' : 'fa-circle-info'}`} style={{ fontSize: '10px' }} />
+                              <span>{rule.severity || 'CRITICAL'}</span>
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <span
+                              style={{
+                                fontSize: '11.5px',
+                                fontWeight: 800,
+                                padding: '3px 10px',
+                                borderRadius: '6px',
+                                whiteSpace: 'nowrap',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                background: rule.action === 'deny' ? '#fef2f2' : rule.action === 'drop' ? '#faf5ff' : '#f0fdf4',
+                                color: rule.action === 'deny' ? '#dc2626' : rule.action === 'drop' ? '#7c3aed' : '#16a34a',
+                                border: `1px solid ${rule.action === 'deny' ? '#fca5a5' : rule.action === 'drop' ? '#ddd6fe' : '#bbf7d0'}`,
+                              }}
+                            >
+                              <i className={`fa-solid ${rule.action === 'deny' ? 'fa-ban' : rule.action === 'drop' ? 'fa-bolt' : 'fa-check'}`} style={{ fontSize: '10px' }} />
+                              <span>{rule.action === 'deny' ? '403 Deny' : rule.action === 'drop' ? 'Silent Drop' : 'Allow'}</span>
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <button
+                              onClick={() => handleToggle(rule)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '4px 10px',
+                                borderRadius: '20px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                border: `1px solid ${rule.enabled ? '#86efac' : '#cbd5e1'}`,
+                                cursor: 'pointer',
+                                background: rule.enabled ? '#f0fdf4' : '#f8fafc',
+                                color: rule.enabled ? '#15803d' : '#64748b',
+                                boxShadow: rule.enabled ? '0 1px 3px rgba(22, 163, 74, 0.12)' : 'none',
+                                transition: 'all 0.15s ease',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: '7px',
+                                  height: '7px',
+                                  borderRadius: '50%',
+                                  background: rule.enabled ? '#22c55e' : '#94a3b8',
+                                  boxShadow: rule.enabled ? '0 0 6px rgba(34, 197, 94, 0.6)' : 'none',
+                                }}
+                              />
+                              <span>{rule.enabled ? (lang === 'vi' ? 'Kích hoạt' : 'Enabled') : (lang === 'vi' ? 'Tạm tắt' : 'Disabled')}</span>
+                            </button>
+                          </td>
+                          <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+                            <div style={{ display: 'inline-flex', gap: '4px', background: '#f8fafc', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                              <button
+                                onClick={() => {
+                                  setViewingCode(rule);
+                                  setShowCodeModal(true);
+                                }}
+                                title={lang === 'vi' ? 'Xem mã SecRule' : 'View SecRule Code'}
+                                style={{
+                                  width: '28px',
+                                  height: '28px',
+                                  borderRadius: '6px',
+                                  background: '#ffffff',
+                                  border: '1px solid #cbd5e1',
+                                  color: '#475569',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: '11px',
+                                  transition: 'all 0.15s',
+                                }}
+                                onMouseEnter={(e) => { e.currentTarget.style.color = '#2563eb'; e.currentTarget.style.borderColor = '#93c5fd'; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.color = '#475569'; e.currentTarget.style.borderColor = '#cbd5e1'; }}
+                              >
+                                <i className="fa-solid fa-code" />
+                              </button>
+                              <button
+                                onClick={() => openEditModal(rule)}
+                                title={lang === 'vi' ? 'Chỉnh sửa rule' : 'Edit Rule'}
+                                style={{
+                                  width: '28px',
+                                  height: '28px',
+                                  borderRadius: '6px',
+                                  background: '#ffffff',
+                                  border: '1px solid #cbd5e1',
+                                  color: '#2563eb',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: '11px',
+                                  transition: 'all 0.15s',
+                                }}
+                                onMouseEnter={(e) => { e.currentTarget.style.background = '#eff6ff'; e.currentTarget.style.borderColor = '#60a5fa'; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#cbd5e1'; }}
+                              >
+                                <i className="fa-solid fa-pen-to-square" />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(rule)}
+                                title={lang === 'vi' ? 'Xóa rule' : 'Delete Rule'}
+                                style={{
+                                  width: '28px',
+                                  height: '28px',
+                                  borderRadius: '6px',
+                                  background: '#ffffff',
+                                  border: '1px solid #cbd5e1',
+                                  color: '#dc2626',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: '11px',
+                                  transition: 'all 0.15s',
+                                }}
+                                onMouseEnter={(e) => { e.currentTarget.style.background = '#fef2f2'; e.currentTarget.style.borderColor = '#fca5a5'; }}
+                                onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#cbd5e1'; }}
+                              >
+                                <i className="fa-solid fa-trash-can" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
 
   {/* SUBTAB 2: RULE EXCLUSIONS (FALSE-POSITIVE SUPPRESSOR) */}
   {subTab === 'exclusions' && (
