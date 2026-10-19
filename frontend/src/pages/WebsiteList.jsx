@@ -430,6 +430,7 @@ export default function WebsiteList({ stats = {} }) {
       'Website Name',
       'Ingress Domain',
       'Upstream Target',
+      'Total Requests',
       'Valid Requests',
       'Attacks Blocked',
       'WAF Mode',
@@ -437,13 +438,15 @@ export default function WebsiteList({ stats = {} }) {
       'Server Health',
     ];
     const rows = filteredSites.map((s) => {
-      const valid = s.valid_requests ?? Math.max(0, (s.total_requests || 0) - (s.attacks_blocked || 0));
-      const blocked = s.blocked_requests ?? (s.attacks_blocked || 0);
+      const valid = Number(s.valid_requests ?? 0);
+      const blocked = Number(s.blocked_requests ?? (s.attacks_blocked || 0));
+      const total = valid + blocked;
       return [
         s.id,
         `"${(s.name || '').replace(/"/g, '""')}"`,
         `"${(s.domain || '').replace(/"/g, '""')}"`,
         `"${(s.upstream_target || '').replace(/"/g, '""')}"`,
+        total,
         valid,
         blocked,
         s.waf_mode || 'prevention',
@@ -920,9 +923,9 @@ export default function WebsiteList({ stats = {} }) {
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                 <th style={{ ...thStyle, width: '220px' }}>{t('ws_col_site')}</th>
                 <th style={{ ...thStyle, width: '190px' }}>{t('ws_col_upstream')}</th>
-                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_traffic')}</th>
-                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_blocked')}</th>
-                <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_latency')}</th>
+                <th style={{ ...thStyle, width: '115px', textAlign: 'center' }}>{t('ws_col_traffic')}</th>
+                <th style={{ ...thStyle, width: '105px', textAlign: 'center' }}>{t('ws_col_blocked')}</th>
+                <th style={{ ...thStyle, width: '85px', textAlign: 'center' }}>{t('ws_col_latency')}</th>
                 <th style={{ ...thStyle, width: '90px', textAlign: 'center' }}>{t('ws_col_status')}</th>
                 <th style={{ ...thStyle, width: '220px' }}>{t('ws_col_waf_mode')}</th>
                 <th style={{ ...thStyle, width: '70px', textAlign: 'center' }}>{t('ws_col_ssl')}</th>
@@ -944,8 +947,10 @@ export default function WebsiteList({ stats = {} }) {
                   const latency = ping?.latency !== undefined ? `${ping.latency}ms` : `${site.latency_ms || 1}ms`;
                   const isPingLoading = ping?.loading;
                   const isTestingWaf = testingWafStates[site.id];
-                  const valid = site.valid_requests ?? Math.max(0, (site.total_requests || 0) - (site.attacks_blocked || 0));
-                  const blocked = site.blocked_requests ?? (site.attacks_blocked || 0);
+                  const valid = Number(site.valid_requests ?? 0);
+                  const blocked = Number(site.blocked_requests ?? (site.attacks_blocked || 0));
+                  const total = valid + blocked;
+                  const blockRatio = total > 0 ? ((blocked / total) * 100).toFixed(1) : '0.0';
 
                   return (
                     <tr
@@ -1072,36 +1077,47 @@ export default function WebsiteList({ stats = {} }) {
                         )}
                       </td>
 
-                      {/* Valid Requests (Lưu Lượng Hợp Lệ) */}
+                      {/* Total Requests (Tổng Lưu Lượng = Hợp Lệ + Bị Chặn) */}
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <div title={lang === 'vi' ? `${Number(valid || site.valid_requests || 0).toLocaleString()} requests hợp lệ đã chuyển tiếp đến máy chủ origin` : `${Number(valid || site.valid_requests || 0).toLocaleString()} legitimate requests proxied to origin server`}>
-                          <span style={{ fontWeight: 700, color: '#15803d', fontFamily: 'var(--font-mono, monospace)', fontSize: '12px' }}>
-                            {Number(valid || site.valid_requests || site.total_requests || 0).toLocaleString()}
+                        <div title={lang === 'vi' 
+                          ? `Tổng cộng: ${total.toLocaleString()} requests (${valid.toLocaleString()} hợp lệ đến Origin, ${blocked.toLocaleString()} bị WAF chặn)` 
+                          : `Total: ${total.toLocaleString()} requests (${valid.toLocaleString()} legitimate forwarded, ${blocked.toLocaleString()} terminated)`}>
+                          <span style={{ fontWeight: 800, color: '#0f172a', fontFamily: 'var(--font-mono, monospace)', fontSize: '13px' }}>
+                            {total.toLocaleString()}
                           </span>
-                          {valid > 0 && (
-                            <div style={{ width: '100%', height: '3px', background: '#e2e8f0', borderRadius: '2px', marginTop: '4px' }}>
+                          <div style={{ fontSize: '10.5px', color: valid > 0 ? '#15803d' : '#64748b', fontWeight: 600, marginTop: '2px' }}>
+                            {valid > 0 ? `● ${valid.toLocaleString()} hợp lệ` : `● 0 hợp lệ`}
+                          </div>
+                          {total > 0 && (
+                            <div style={{ width: '100%', height: '3px', background: '#fee2e2', borderRadius: '2px', marginTop: '4px', display: 'flex', overflow: 'hidden' }}>
                               <div style={{
-                                width: `${Math.min(100, (valid / Math.max(1, valid + blocked)) * 100)}%`,
+                                width: `${Math.min(100, (valid / total) * 100)}%`,
                                 height: '3px',
                                 background: '#10b981',
-                                borderRadius: '2px',
-                                transition: 'width 0.5s ease',
+                              }} />
+                              <div style={{
+                                width: `${Math.min(100, (blocked / total) * 100)}%`,
+                                height: '3px',
+                                background: '#ef4444',
                               }} />
                             </div>
                           )}
                         </div>
                       </td>
 
-                      {/* Blocked Attacks */}
+                      {/* Blocked Attacks (Tấn Công Bị Chặn) */}
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <div title={lang === 'vi' ? `${blocked.toLocaleString()} tấn công đã bị WAF chặn đứng` : `${blocked.toLocaleString()} malicious requests terminated by WAF`}>
-                          <span style={{ fontWeight: 800, color: blocked > 0 ? '#dc2626' : '#94a3b8', fontFamily: 'var(--font-mono, monospace)', fontSize: '12px' }}>
+                        <div title={lang === 'vi' ? `${blocked.toLocaleString()} tấn công đã bị WAF chặn đứng (${blockRatio}%)` : `${blocked.toLocaleString()} malicious requests terminated by WAF (${blockRatio}%)`}>
+                          <span style={{ fontWeight: 800, color: blocked > 0 ? '#dc2626' : '#94a3b8', fontFamily: 'var(--font-mono, monospace)', fontSize: '13px' }}>
                             {blocked > 0 ? blocked.toLocaleString() : <span style={{ color: '#cbd5e1' }}>0</span>}
                           </span>
+                          <div style={{ fontSize: '10.5px', color: blocked > 0 ? '#b91c1c' : '#94a3b8', fontWeight: 600, marginTop: '2px' }}>
+                            {blocked > 0 ? `${blockRatio}% chặn` : '0%'}
+                          </div>
                           {blocked > 0 && (
                             <div style={{ width: '100%', height: '3px', background: '#fee2e2', borderRadius: '2px', marginTop: '4px' }}>
                               <div style={{
-                                width: `${Math.min(100, (blocked / Math.max(1, valid + blocked)) * 100)}%`,
+                                width: `${Math.min(100, (blocked / Math.max(1, total)) * 100)}%`,
                                 height: '3px',
                                 background: '#ef4444',
                                 borderRadius: '2px',

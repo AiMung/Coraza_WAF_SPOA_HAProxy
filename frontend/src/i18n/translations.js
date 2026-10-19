@@ -153,7 +153,7 @@ export const translations = {
 
     ws_col_site: 'WEBSITE & DOMAIN',
     ws_col_upstream: 'MÁY CHỦ ĐÍCH (UPSTREAM)',
-    ws_col_traffic: 'LƯU LƯỢNG',
+    ws_col_traffic: 'TỔNG REQUEST',
     ws_col_blocked: 'ĐÃ CHẶN',
     ws_col_latency: 'ĐỘ TRỄ',
     ws_col_status: 'MÁY CHỦ',
@@ -471,7 +471,7 @@ export const translations = {
 
     ws_col_site: 'WEBSITE & DOMAIN',
     ws_col_upstream: 'UPSTREAM SERVER',
-    ws_col_traffic: 'TRAFFIC',
+    ws_col_traffic: 'TOTAL REQUESTS',
     ws_col_blocked: 'BLOCKED',
     ws_col_latency: 'LATENCY',
     ws_col_status: 'HEALTH',
