@@ -1077,54 +1077,67 @@ export default function WebsiteList({ stats = {} }) {
                         )}
                       </td>
 
-                      {/* Total Requests (Tổng Lưu Lượng = Hợp Lệ + Bị Chặn) */}
+                      {/* Total Requests (Tổng Lưu Lượng) */}
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <div title={lang === 'vi' 
-                          ? `Tổng cộng: ${total.toLocaleString()} requests (${valid.toLocaleString()} hợp lệ đến Origin, ${blocked.toLocaleString()} bị WAF chặn)` 
-                          : `Total: ${total.toLocaleString()} requests (${valid.toLocaleString()} legitimate forwarded, ${blocked.toLocaleString()} terminated)`}>
-                          <span style={{ fontWeight: 800, color: '#0f172a', fontFamily: 'var(--font-mono, monospace)', fontSize: '13px' }}>
+                        <div
+                          title={lang === 'vi' 
+                            ? `Tổng cộng: ${total.toLocaleString()} requests (${valid.toLocaleString()} hợp lệ đến Origin, ${blocked.toLocaleString()} bị WAF chặn)` 
+                            : `Total: ${total.toLocaleString()} requests (${valid.toLocaleString()} legitimate forwarded, ${blocked.toLocaleString()} terminated)`}
+                          style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}
+                        >
+                          <span style={{ fontWeight: 800, color: '#0f172a', fontFamily: 'var(--font-mono, monospace)', fontSize: '13.5px' }}>
                             {total.toLocaleString()}
                           </span>
-                          <div style={{ fontSize: '10.5px', color: valid > 0 ? '#15803d' : '#64748b', fontWeight: 600, marginTop: '2px' }}>
-                            {valid > 0 ? `● ${valid.toLocaleString()} hợp lệ` : `● 0 hợp lệ`}
-                          </div>
-                          {total > 0 && (
-                            <div style={{ width: '100%', height: '3px', background: '#fee2e2', borderRadius: '2px', marginTop: '4px', display: 'flex', overflow: 'hidden' }}>
-                              <div style={{
-                                width: `${Math.min(100, (valid / total) * 100)}%`,
-                                height: '3px',
-                                background: '#10b981',
-                              }} />
-                              <div style={{
-                                width: `${Math.min(100, (blocked / total) * 100)}%`,
-                                height: '3px',
-                                background: '#ef4444',
-                              }} />
-                            </div>
-                          )}
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '2px 8px',
+                              borderRadius: '12px',
+                              background: valid > 0 ? '#ecfdf5' : '#f8fafc',
+                              color: valid > 0 ? '#047857' : '#94a3b8',
+                              border: `1px solid ${valid > 0 ? '#a7f3d0' : '#e2e8f0'}`,
+                              fontSize: '10.5px',
+                              fontWeight: 700,
+                              marginTop: '3px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <i className={valid > 0 ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle'} style={{ fontSize: '7px' }} />
+                            <span>{valid.toLocaleString()} {lang === 'vi' ? 'hợp lệ' : 'clean'}</span>
+                          </span>
                         </div>
                       </td>
 
                       {/* Blocked Attacks (Tấn Công Bị Chặn) */}
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <div title={lang === 'vi' ? `${blocked.toLocaleString()} tấn công đã bị WAF chặn đứng (${blockRatio}%)` : `${blocked.toLocaleString()} malicious requests terminated by WAF (${blockRatio}%)`}>
-                          <span style={{ fontWeight: 800, color: blocked > 0 ? '#dc2626' : '#94a3b8', fontFamily: 'var(--font-mono, monospace)', fontSize: '13px' }}>
+                        <div
+                          title={lang === 'vi' ? `${blocked.toLocaleString()} tấn công đã bị WAF chặn đứng (${blockRatio}%)` : `${blocked.toLocaleString()} malicious requests terminated by WAF (${blockRatio}%)`}
+                          style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}
+                        >
+                          <span style={{ fontWeight: 800, color: blocked > 0 ? '#dc2626' : '#94a3b8', fontFamily: 'var(--font-mono, monospace)', fontSize: '13.5px' }}>
                             {blocked > 0 ? blocked.toLocaleString() : <span style={{ color: '#cbd5e1' }}>0</span>}
                           </span>
-                          <div style={{ fontSize: '10.5px', color: blocked > 0 ? '#b91c1c' : '#94a3b8', fontWeight: 600, marginTop: '2px' }}>
-                            {blocked > 0 ? `${blockRatio}% chặn` : '0%'}
-                          </div>
-                          {blocked > 0 && (
-                            <div style={{ width: '100%', height: '3px', background: '#fee2e2', borderRadius: '2px', marginTop: '4px' }}>
-                              <div style={{
-                                width: `${Math.min(100, (blocked / Math.max(1, total)) * 100)}%`,
-                                height: '3px',
-                                background: '#ef4444',
-                                borderRadius: '2px',
-                                transition: 'width 0.5s ease',
-                              }} />
-                            </div>
-                          )}
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '2px 8px',
+                              borderRadius: '12px',
+                              background: blocked > 0 ? '#fef2f2' : '#f8fafc',
+                              color: blocked > 0 ? '#b91c1c' : '#94a3b8',
+                              border: `1px solid ${blocked > 0 ? '#fecaca' : '#e2e8f0'}`,
+                              fontSize: '10.5px',
+                              fontWeight: 700,
+                              marginTop: '3px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <i className="fa-solid fa-shield-halved" style={{ fontSize: '8px' }} />
+                            <span>{blocked > 0 ? `${blockRatio}%` : '0%'}</span>
+                          </span>
                         </div>
                       </td>
 
