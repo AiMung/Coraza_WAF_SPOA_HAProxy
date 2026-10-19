@@ -541,84 +541,178 @@ export default function Settings() {
         </div>
       )}
 
-      {/* 1. Sleek Enterprise KPI Metrics Strip (Matching BlackWhiteList style) */}
+      {/* 1. EXECUTIVE SOC BANNER & SYSTEM TELEMETRY */}
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '12px',
-          marginBottom: '14px',
+          background: 'linear-gradient(135deg, #0b1329 0%, #1e1b4b 50%, #0f172a 100%)',
+          borderRadius: '14px',
+          padding: '22px 26px',
+          color: '#ffffff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '16px',
+          marginBottom: '18px',
+          border: '1px solid rgba(139, 92, 246, 0.25)',
+          boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.3)',
         }}
       >
-        {/* Card 1: Admin Whitelist */}
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-          }}
-        >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
-              background: authIPsCount > 0 ? '#f0fdf4' : '#eff6ff',
-              color: authIPsCount > 0 ? '#16a34a' : '#0284c7',
+              width: '48px',
+              height: '48px',
+              borderRadius: '12px',
+              background: 'rgba(139, 92, 246, 0.2)',
+              border: '1px solid #a855f7',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '16px',
+              fontSize: '22px',
+              color: '#c084fc',
             }}
           >
-            <i className="fa-solid fa-shield-halved"></i>
+            <i className="fa-solid fa-sliders" />
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <h2 style={{ fontSize: '19px', fontWeight: 800, margin: 0, color: '#f8fafc', letterSpacing: '-0.3px' }}>
+                {lang === 'vi' ? 'Thiết Lập & Bảo Mật Quản Trị Hệ Thống' : 'System Administration & Security Hardening'}
+              </h2>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  padding: '2px 9px',
+                  borderRadius: '20px',
+                  background: 'rgba(16, 185, 129, 0.2)',
+                  color: '#34d399',
+                  border: '1px solid #059669',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <i className="fa-solid fa-circle fa-beat-fade" style={{ fontSize: '6px' }} />
+                ISO 27001 SECURE
+              </span>
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#cbd5e1' }}>
+              {lang === 'vi'
+                ? 'Trung tâm cấu hình Whitelist IP, phân quyền RBAC, bảo mật 2FA, lưu trữ đĩa và SIEM / SOC'
+                : 'Centralized network whitelist, RBAC privileges, 2FA authentication, storage retention, and SIEM forwarder'}
+            </p>
+          </div>
+        </div>
+
+        {/* Global Quick Action Buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleBackup}
+            title="Tải bản sao lưu cấu hình WAF (JSON)"
+            style={{
+              height: '38px',
+              padding: '0 16px',
+              borderRadius: '8px',
+              background: 'rgba(255, 255, 255, 0.08)',
+              color: '#ffffff',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              transition: 'background 0.15s ease',
+            }}
+          >
+            <i className="fa-solid fa-download" style={{ color: '#94a3b8' }} />
+            <span>Sao Lưu JSON</span>
+          </button>
+
+          <label
+            title="Khôi phục cấu hình từ tập tin JSON"
+            style={{
+              height: '38px',
+              padding: '0 16px',
+              borderRadius: '8px',
+              background: 'rgba(255, 255, 255, 0.08)',
+              color: '#ffffff',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+              cursor: restoring ? 'not-allowed' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              transition: 'background 0.15s ease',
+            }}
+          >
+            <i className={`fa-solid ${restoring ? 'fa-spinner fa-spin' : 'fa-upload'}`} style={{ color: '#94a3b8' }} />
+            <span>{restoring ? 'Đang Nạp...' : 'Khôi Phục'}</span>
+            <input type="file" accept=".json" onChange={handleRestoreFile} style={{ display: 'none' }} disabled={restoring} />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleSaveAll}
+            disabled={saving || loading}
+            style={{
+              height: '38px',
+              padding: '0 20px',
+              borderRadius: '8px',
+              background: '#10b981',
+              color: '#ffffff',
+              fontSize: '13px',
+              fontWeight: 700,
+              border: 'none',
+              cursor: saving || loading ? 'not-allowed' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+            }}
+          >
+            <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />
+            <span>{saving ? 'Đang Lưu...' : 'Lưu Cấu Hình'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. REFINED METRICS CHIPS */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: '12px',
+          marginBottom: '18px',
+        }}
+      >
+        {/* Card 1 */}
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: authIPsCount > 0 ? '#f0fdf4' : '#eff6ff', color: authIPsCount > 0 ? '#16a34a' : '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+            <i className="fa-solid fa-shield-halved" />
+          </div>
+          <div>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
               IP QUẢN TRỊ
             </div>
             <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-              {authIPsCount > 0 ? `${authIPsCount} IP Chỉ Định` : 'Tất Cả IP (Nội Bộ)'}
+              {authIPsCount > 0 ? `${authIPsCount} IP Whitelist` : 'Tất Cả IP (Nội Bộ)'}
             </div>
           </div>
         </div>
 
-        {/* Card 2: Rate Limiting */}
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-          }}
-        >
-          <div
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
-              background: formData.rate_limit_enabled === 'true' ? '#fee2e2' : '#f1f5f9',
-              color: formData.rate_limit_enabled === 'true' ? '#dc2626' : '#94a3b8',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '16px',
-            }}
-          >
-            <i className="fa-solid fa-gauge-high"></i>
+        {/* Card 2 */}
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: formData.rate_limit_enabled === 'true' ? '#fee2e2' : '#f1f5f9', color: formData.rate_limit_enabled === 'true' ? '#dc2626' : '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+            <i className="fa-solid fa-gauge-high" />
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              RATE LIMITING
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              RATE LIMIT ADMIN
             </div>
             <div style={{ fontSize: '15px', fontWeight: 800, color: formData.rate_limit_enabled === 'true' ? '#dc2626' : '#64748b', marginTop: '2px' }}>
               {formData.rate_limit_enabled === 'true' ? `${formData.rate_limit_req_sec || 20} req/10s` : 'Đang Tắt'}
@@ -626,74 +720,28 @@ export default function Settings() {
           </div>
         </div>
 
-        {/* Card 3: Security & SSL */}
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-          }}
-        >
-          <div
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
-              background: formData.enable_ssl === 'true' ? '#dcfce7' : '#f1f5f9',
-              color: formData.enable_ssl === 'true' ? '#15803d' : '#94a3b8',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '16px',
-            }}
-          >
-            <i className="fa-solid fa-lock"></i>
+        {/* Card 3 */}
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+            <i className="fa-solid fa-lock" />
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              SSL / HTTPS
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              LỐI VÀO BẢO MẬT
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: formData.enable_ssl === 'true' ? '#15803d' : '#64748b', marginTop: '2px' }}>
-              {formData.enable_ssl === 'true' ? 'Bảo Vệ TLS 1.3' : 'HTTP Tiêu Chuẩn'}
+            <div style={{ fontSize: '14px', fontWeight: 800, color: '#15803d', marginTop: '2px', fontFamily: 'monospace' }}>
+              {formData.security_entrance || '/corazaWAF'}
             </div>
           </div>
         </div>
 
-        {/* Card 4: Services Status */}
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-          }}
-        >
-          <div
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '8px',
-              background: '#f3e8ff',
-              color: '#7e22ce',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '16px',
-            }}
-          >
-            <i className="fa-solid fa-heart-pulse"></i>
+        {/* Card 4 */}
+        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#f3e8ff', color: '#7e22ce', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+            <i className="fa-solid fa-heart-pulse" />
           </div>
           <div>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
               HẠ TẦNG DỊCH VỤ
             </div>
             <div style={{ fontSize: '15px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>
@@ -703,121 +751,24 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* 2. Main White Container with Sub-Tab Switcher (Matching BlackWhiteList layout) */}
+      {/* 3. MAIN WORKSPACE CONTAINER */}
       <div
         style={{
           background: '#ffffff',
           border: '1px solid #e2e8f0',
-          borderRadius: '10px',
-          padding: '16px 20px',
+          borderRadius: '12px',
+          padding: '20px 24px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         }}
       >
-        {/* Top Control Bar: Title & Global Actions */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '14px',
-            paddingBottom: '14px',
-            borderBottom: '1px solid #f1f5f9',
-            marginBottom: '16px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: '260px' }}>
-            <div
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '8px',
-                background: '#f0f9ff',
-                color: '#0284c7',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '16px',
-                flexShrink: 0,
-              }}
-            >
-              <i className="fa-solid fa-sliders"></i>
-            </div>
-            <div>
-              <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
-                Trung Tâm Thiết Lập & Bảo Mật Hệ Thống
-              </div>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                Cấu hình chuyên sâu phòng thủ WAF, giới hạn tần suất, sao lưu và phân quyền
-              </div>
-            </div>
-          </div>
-
-          {/* Action Buttons: Never shrink or truncate */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, whiteSpace: 'nowrap' }}>
-            <button
-              type="button"
-              onClick={handleBackup}
-              title="Tải bản sao lưu cấu hình WAF (JSON)"
-              style={{
-                height: '38px',
-                padding: '0 16px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#334155',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = '#ffffff')}
-            >
-              <i className="fa-solid fa-download" style={{ color: '#64748b' }}></i>
-              <span>Sao Lưu JSON</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSaveAll}
-              disabled={saving || loading}
-              style={{
-                height: '38px',
-                padding: '0 20px',
-                borderRadius: '8px',
-                border: 'none',
-                background: saving ? '#94a3b8' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                color: '#ffffff',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: saving || loading ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                whiteSpace: 'nowrap',
-                boxShadow: '0 2px 4px rgba(16, 185, 129, 0.25)',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
-              <span>{saving ? 'Đang Lưu...' : 'Lưu Cấu Hình'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Sub-tab Navigation Ribbon: Segmented Pill Strip */}
+        {/* Sub-tab Navigation Ribbon */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
             overflowX: 'auto',
-            paddingBottom: '12px',
+            paddingBottom: '14px',
             borderBottom: '1px solid #e2e8f0',
             marginBottom: '22px',
             scrollbarWidth: 'thin',
@@ -825,14 +776,14 @@ export default function Settings() {
           }}
         >
           {[
-            { id: 'access', label: 'Phân Quyền & Lối Vào', icon: 'fa-shield-halved' },
-            { id: 'ratelimit', label: 'Giới Hạn Tần Suất', icon: 'fa-gauge-high' },
-            { id: 'auth', label: 'Xác Thực & Mật Khẩu', icon: 'fa-lock' },
-            { id: 'diagnostics', label: 'Sức Khỏe & Cứu Hộ', icon: 'fa-heart-pulse' },
-            { id: 'storage', label: t('set_tab_storage') || 'Vòng Đời Nhật Ký', icon: 'fa-hard-drive', onSelect: fetchStorageStats },
+            { id: 'access', label: 'Truy Cập & IP', icon: 'fa-shield-halved' },
+            { id: 'ratelimit', label: 'Tần Suất Admin', icon: 'fa-gauge-high' },
+            { id: 'auth', label: 'Mật Khẩu & 2FA', icon: 'fa-lock' },
+            { id: 'diagnostics', label: 'Sức Khỏe Engine', icon: 'fa-heart-pulse' },
+            { id: 'storage', label: 'Vòng Đời Nhật Ký', icon: 'fa-hard-drive', onSelect: fetchStorageStats },
             { id: 'users', label: 'Phân Quyền RBAC', icon: 'fa-users-gear', onSelect: fetchUsers },
-            { id: 'siem', label: 'SIEM / SOC Forwarder', icon: 'fa-server', onSelect: fetchSiemConfig },
-            { id: 'audit', label: 'Nhật Ký Quản Trị', icon: 'fa-clipboard-list', onSelect: fetchAuditLogs },
+            { id: 'siem', label: 'SIEM Forwarder', icon: 'fa-server', onSelect: fetchSiemConfig },
+            { id: 'audit', label: 'Nhật Ký Audit', icon: 'fa-clipboard-list', onSelect: fetchAuditLogs },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -847,29 +798,17 @@ export default function Settings() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '7px',
-                  padding: '7px 14px',
-                  borderRadius: '7px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
                   border: isActive ? '1px solid #0284c7' : '1px solid #e2e8f0',
                   background: isActive ? '#f0f9ff' : '#ffffff',
                   color: isActive ? '#0284c7' : '#64748b',
-                  fontWeight: isActive ? 700 : 600,
+                  fontWeight: isActive ? 800 : 600,
                   fontSize: '12.5px',
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                   transition: 'all 0.15s ease',
-                  boxShadow: isActive ? '0 1px 3px rgba(2, 132, 199, 0.12)' : 'none',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isActive) {
-                    e.currentTarget.style.background = '#f8fafc';
-                    e.currentTarget.style.color = '#0f172a';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isActive) {
-                    e.currentTarget.style.background = '#ffffff';
-                    e.currentTarget.style.color = '#64748b';
-                  }
+                  boxShadow: isActive ? '0 1px 3px rgba(2, 132, 199, 0.15)' : 'none',
                 }}
               >
                 <i
@@ -878,7 +817,7 @@ export default function Settings() {
                     color: isActive ? '#0284c7' : '#94a3b8',
                     fontSize: '13px',
                   }}
-                ></i>
+                />
                 <span>{tab.label}</span>
               </button>
             );
@@ -887,99 +826,136 @@ export default function Settings() {
 
         {/* TAB 1: PHÂN QUYỀN TRUY CẬP & LỐI VÀO */}
         {activeTab === 'access' && (
-          <div style={{ maxWidth: '850px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                  Danh Sách IP Được Phép Quản Trị (Admin IP Whitelist)
-                </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {/* Card 1: Admin IP Whitelist & Live Tester */}
+            <div style={{ background: '#ffffff', borderRadius: '12px', padding: '20px 22px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#eff6ff', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px' }}>
+                  <i className="fa-solid fa-network-wired" />
+                </div>
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                    1. Danh Sách Địa Chỉ IP Được Phép Quản Trị (Admin IP Whitelist)
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#64748b' }}>
+                    Thiết lập phân quyền tầng mạng: Chỉ các IP hoặc dải mạng CIDR sau mới được phép mở trang Dashboard
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '16px' }}>
                 <input
                   type="text"
-                  placeholder="VD: 192.168.246.1, 10.0.0.5 (để trống nếu cho phép toàn bộ IP nội bộ)"
+                  placeholder="VD: 192.168.246.1, 10.0.0.0/24 (để trống nếu cho phép toàn bộ mạng nội bộ)"
                   value={formData.authorized_ips}
                   onChange={(e) => handleChange('authorized_ips', e.target.value)}
                   style={{
                     width: '100%',
-                    height: '38px',
-                    padding: '0 12px',
+                    height: '40px',
+                    padding: '0 14px',
                     borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '12.5px',
+                    border: '1.5px solid #cbd5e1',
+                    fontSize: '13px',
                     fontFamily: 'monospace',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontWeight: 600,
                   }}
                 />
-                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '5px' }}>
-                  Chỉ các IP có trong danh sách trên mới được phép truy cập cổng Dashboard và gọi API cấu hình.
+                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px' }}>
+                  💡 Phân tách nhiều IP hoặc subnet bằng dấu phẩy. Nếu bỏ trống, hệ thống cho phép mọi máy trạm nội bộ kết nối.
                 </div>
               </div>
 
-              {/* Whitelist Tester Box */}
-              <div style={{ padding: '14px', borderRadius: '8px', background: '#f8fafc', border: '1px dashed #cbd5e1' }}>
-                <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <i className="fa-solid fa-vial" style={{ color: '#0284c7' }}></i>
-                  Kiểm Thử Phân Quyền IP Nhanh
+              {/* Quick Whitelist Tester Tool */}
+              <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '14px 16px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '12px', fontWeight: 800, color: '#334155', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <i className="fa-solid fa-vial-circle-check" style={{ color: '#0284c7' }} />
+                  <span>CÔNG CỤ KIỂM THỬ PHÂN QUYỀN IP TỨC THÌ (LIVE IP SIMULATOR)</span>
                 </div>
-                <form onSubmit={handleTestWhitelist} style={{ display: 'flex', gap: '8px' }}>
+                <form onSubmit={handleTestWhitelist} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <input
                     type="text"
-                    placeholder="Nhập IP cần kiểm tra (VD: 192.168.246.1)..."
+                    placeholder="Nhập IP cần kiểm tra thử (VD: 192.168.246.55)..."
                     value={testIP}
                     onChange={(e) => setTestIP(e.target.value)}
                     style={{
                       flex: 1,
-                      height: '34px',
-                      padding: '0 10px',
+                      minWidth: '220px',
+                      height: '36px',
+                      padding: '0 12px',
                       borderRadius: '6px',
                       border: '1px solid #cbd5e1',
-                      fontSize: '12px',
+                      fontSize: '12.5px',
                       fontFamily: 'monospace',
+                      background: '#ffffff',
                     }}
                   />
                   <button
                     type="submit"
                     disabled={testingIP}
                     style={{
-                      padding: '0 14px',
-                      height: '34px',
+                      padding: '0 18px',
+                      height: '36px',
                       borderRadius: '6px',
                       border: 'none',
                       background: '#0284c7',
-                      color: '#fff',
-                      fontSize: '12px',
+                      color: '#ffffff',
+                      fontSize: '12.5px',
                       fontWeight: 700,
                       cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
                     }}
                   >
-                    {testingIP ? <i className="fa-solid fa-spinner fa-spin"></i> : 'Kiểm Tra'}
+                    {testingIP ? <i className="fa-solid fa-spinner fa-spin" /> : <i className="fa-solid fa-magnifying-glass" />}
+                    <span>Kiểm Tra Quyền</span>
                   </button>
                 </form>
 
                 {testResult && (
                   <div
                     style={{
-                      marginTop: '10px',
-                      padding: '8px 12px',
-                      borderRadius: '6px',
-                      fontSize: '12px',
+                      marginTop: '12px',
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      fontSize: '12.5px',
                       fontWeight: 600,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '8px',
+                      gap: '10px',
                       background: testResult.allowed ? '#f0fdf4' : '#fef2f2',
                       color: testResult.allowed ? '#166534' : '#991b1b',
                       border: `1px solid ${testResult.allowed ? '#bbf7d0' : '#fecaca'}`,
                     }}
                   >
-                    <i className={testResult.allowed ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-xmark'} />
-                    <span>IP <strong>{testResult.ip}</strong>: {testResult.reason}</span>
+                    <i className={testResult.allowed ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-xmark'} style={{ fontSize: '15px' }} />
+                    <span>Kết quả IP <strong>{testResult.ip}</strong>: {testResult.reason}</span>
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* Bind Domain & Security Entrance */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+            {/* Card 2: Security Entrance & Portal Configuration */}
+            <div style={{ background: '#ffffff', borderRadius: '12px', padding: '20px 22px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#f5f3ff', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px' }}>
+                  <i className="fa-solid fa-door-open" />
+                </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
+                  <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+                    2. Lối Vào Bí Mật & Cổng Dịch Vụ (Security Entrance & Portal)
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#64748b' }}>
+                    Ẩn giấu trang đăng nhập WAF tránh bị rà quét cổng tự động
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', marginBottom: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 800, color: '#1e293b', marginBottom: '6px' }}>
                     Tên Miền Quản Trị (Bind Domain)
                   </label>
                   <input
@@ -996,11 +972,14 @@ export default function Settings() {
                       fontSize: '12.5px',
                     }}
                   />
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                    Ràng buộc Dashboard chỉ phản hồi khi gọi đúng domain này.
+                  </div>
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                    Lối Vào Bí Mật (Security Entrance)
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 800, color: '#1e293b', marginBottom: '6px' }}>
+                    Lối Vào Bí Mật (Security Entrance Path)
                   </label>
                   <input
                     type="text"
@@ -1011,17 +990,23 @@ export default function Settings() {
                       height: '38px',
                       padding: '0 12px',
                       borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '12.5px',
+                      border: '1.5px solid #7c3aed',
+                      fontSize: '13px',
+                      fontFamily: 'monospace',
+                      fontWeight: 700,
+                      color: '#7c3aed',
                     }}
                   />
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                    Đường dẫn bí mật vào console (ví dụ: /corazaWAF hoặc /admin-sec-2026).
+                  </div>
                 </div>
               </div>
 
               {/* Port & Session Timeout */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 800, color: '#1e293b', marginBottom: '6px' }}>
                     Cổng Dashboard (Port)
                   </label>
                   <input
@@ -1034,14 +1019,15 @@ export default function Settings() {
                       padding: '0 12px',
                       borderRadius: '8px',
                       border: '1px solid #cbd5e1',
-                      fontSize: '12.5px',
+                      fontSize: '13px',
+                      fontFamily: 'monospace',
                     }}
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                    Thời Hạn Phiên Đăng Nhập
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 800, color: '#1e293b', marginBottom: '6px' }}>
+                    Thời Hạn Phiên Đăng Nhập (Session Timeout)
                   </label>
                   <select
                     value={formData.session_timeout}
@@ -1054,16 +1040,44 @@ export default function Settings() {
                       border: '1px solid #cbd5e1',
                       fontSize: '12.5px',
                       background: '#ffffff',
+                      fontWeight: 600,
                     }}
                   >
                     <option value="30m">30 phút</option>
                     <option value="1h">1 giờ</option>
-                    <option value="2h">2 giờ (Khuyên dùng)</option>
-                    <option value="8h">8 giờ</option>
-                    <option value="24h">24 giờ</option>
+                    <option value="2h">2 giờ (Khuyên dùng chuẩn ISO 27001)</option>
+                    <option value="8h">8 giờ (Ca trực SOC ban ngày)</option>
+                    <option value="24h">24 giờ (Không khuyến nghị)</option>
                   </select>
                 </div>
               </div>
+            </div>
+
+            {/* Bottom Save Action Bar */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '10px' }}>
+              <button
+                type="button"
+                onClick={handleSaveAll}
+                disabled={saving || loading}
+                style={{
+                  height: '42px',
+                  padding: '0 26px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: '#10b981',
+                  color: '#ffffff',
+                  fontSize: '13.5px',
+                  fontWeight: 800,
+                  cursor: saving || loading ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
+                }}
+              >
+                <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />
+                <span>{saving ? 'Đang lưu cấu hình...' : 'Lưu Thay Đổi Phân Quyền'}</span>
+              </button>
             </div>
           </div>
         )}
