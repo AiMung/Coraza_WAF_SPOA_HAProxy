@@ -720,24 +720,25 @@ export default function Settings() {
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: '12px',
+            gap: '14px',
             paddingBottom: '14px',
             borderBottom: '1px solid #f1f5f9',
             marginBottom: '16px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: '260px' }}>
             <div
               style={{
-                width: '32px',
-                height: '32px',
+                width: '36px',
+                height: '36px',
                 borderRadius: '8px',
                 background: '#f0f9ff',
                 color: '#0284c7',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '15px',
+                fontSize: '16px',
+                flexShrink: 0,
               }}
             >
               <i className="fa-solid fa-sliders"></i>
@@ -752,24 +753,26 @@ export default function Settings() {
             </div>
           </div>
 
-          {/* Action Buttons: Fixed on Top-Right */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {/* Action Buttons: Never shrink or truncate */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, whiteSpace: 'nowrap' }}>
             <button
               type="button"
               onClick={handleBackup}
               title="Tải bản sao lưu cấu hình WAF (JSON)"
               style={{
-                padding: '7px 14px',
-                borderRadius: '7px',
+                height: '38px',
+                padding: '0 16px',
+                borderRadius: '8px',
                 border: '1px solid #cbd5e1',
                 background: '#ffffff',
                 color: '#334155',
                 fontSize: '12.5px',
-                fontWeight: 600,
+                fontWeight: 700,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
+                whiteSpace: 'nowrap',
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
@@ -784,17 +787,19 @@ export default function Settings() {
               onClick={handleSaveAll}
               disabled={saving || loading}
               style={{
-                padding: '7px 18px',
-                borderRadius: '7px',
+                height: '38px',
+                padding: '0 20px',
+                borderRadius: '8px',
                 border: 'none',
                 background: saving ? '#94a3b8' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                 color: '#ffffff',
-                fontSize: '12.5px',
+                fontSize: '13px',
                 fontWeight: 700,
                 cursor: saving || loading ? 'not-allowed' : 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '7px',
+                whiteSpace: 'nowrap',
                 boxShadow: '0 2px 4px rgba(16, 185, 129, 0.25)',
                 transition: 'all 0.15s ease',
               }}
@@ -810,12 +815,13 @@ export default function Settings() {
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
+            gap: '8px',
             overflowX: 'auto',
             paddingBottom: '12px',
             borderBottom: '1px solid #e2e8f0',
             marginBottom: '22px',
             scrollbarWidth: 'thin',
+            whiteSpace: 'nowrap',
           }}
         >
           {[

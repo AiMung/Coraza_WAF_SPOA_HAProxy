@@ -515,7 +515,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
             marginBottom: '20px',
           }}
         >
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => setActiveTab('telegram')}
