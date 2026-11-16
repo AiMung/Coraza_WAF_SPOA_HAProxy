@@ -20,3 +20,6 @@ backend/waf-backend
 
 
 .github/
+
+__pycache__/
+*.pyc

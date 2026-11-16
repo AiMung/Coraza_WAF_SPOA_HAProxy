@@ -23,7 +23,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { wafApi } from '../api/client';
 import QRCode from 'qrcode';
 
-export default function LoginModal() {
+export default function LoginModal({ isOpen = true, onClose } = {}) {
   const { login, loginWithToken } = useAuth();
   const { lang, setLang } = useLanguage();
 
@@ -102,6 +102,15 @@ export default function LoginModal() {
       setTurnstileVerified(true);
     }, 1200);
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && typeof onClose === 'function') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   // QR Flow
   const startQRFlow = async () => {
@@ -348,7 +357,7 @@ export default function LoginModal() {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#f8fafc', letterSpacing: '0.02em' }}>
-                  aaWAF Enterprise
+                  DLU WAF Enterprise
                 </span>
                 <span
                   style={{
@@ -412,7 +421,7 @@ export default function LoginModal() {
                 padding: '9px 12px',
                 borderRadius: '8px',
                 border: 'none',
-                background: authMode === 'password' ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)' : 'transparent',
+                background: authMode === 'password' ? 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)' : 'transparent',
                 color: authMode === 'password' ? '#ffffff' : '#94a3b8',
                 fontSize: '13px',
                 fontWeight: 700,
@@ -752,7 +761,7 @@ export default function LoginModal() {
                             }}
                           >
                             {isTurnstileVerifying ? (
-                              <RefreshCw size={14} style={{ color: '#0284c7', animation: 'spin 0.8s linear infinite' }} />
+                              <RefreshCw size={14} style={{ color: '#2563eb', animation: 'spin 0.8s linear infinite' }} />
                             ) : turnstileVerified ? (
                               <Check size={16} style={{ color: '#ffffff', strokeWidth: 3 }} />
                             ) : null}
@@ -844,7 +853,7 @@ export default function LoginModal() {
                     padding: '11px',
                     borderRadius: '8px',
                     border: 'none',
-                    background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                    background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                     color: '#ffffff',
                     fontSize: '14px',
                     fontWeight: 700,

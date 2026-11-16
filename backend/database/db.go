@@ -21,7 +21,7 @@ func GenerateSecureRandomPassword(length int) string {
 	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*"
 	bytes := make([]byte, length)
 	if _, err := rand.Read(bytes); err != nil {
-		return "aaWAF@SecOps2026!"
+		return "DLU-WAF@SecOps2026!"
 	}
 	for i, b := range bytes {
 		bytes[i] = charset[int(b)%len(charset)]
@@ -42,11 +42,16 @@ type AttackLog struct {
 	RuleMsg    string `json:"rule_msg"`
 	Action     string `json:"action"`
 	Status     int    `json:"status"`
-	RawPayload string `json:"raw_payload"`
-	TargetHost string `json:"target_host"`
-	Country    string `json:"country,omitempty"`
-	City       string `json:"city,omitempty"`
-	Flag       string `json:"flag,omitempty"`
+	RawPayload     string `json:"raw_payload"`
+	TargetHost     string `json:"target_host"`
+	Country        string `json:"country,omitempty"`
+	City           string `json:"city,omitempty"`
+	Flag           string `json:"flag,omitempty"`
+	AIAnomalyScore int    `json:"ai_anomaly_score,omitempty"`
+	AIVerdict      string `json:"ai_verdict,omitempty"`
+	JA3Fingerprint string `json:"ja3_fingerprint,omitempty"`
+	JA3ToolName    string `json:"ja3_tool_name,omitempty"`
+	IsSpoofedUA    bool   `json:"is_spoofed_ua,omitempty"`
 }
 
 type IPRule struct {
@@ -360,6 +365,11 @@ func InitDB(dbPath string) {
 	_, _ = DB.Exec("ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0")
 	_, _ = DB.Exec("ALTER TABLE rule_exclusions ADD COLUMN target_param TEXT DEFAULT ''")
 	_, _ = DB.Exec("ALTER TABLE custom_rules ADD COLUMN site_domain TEXT DEFAULT '*'")
+	_, _ = DB.Exec("ALTER TABLE attack_logs ADD COLUMN ai_anomaly_score INTEGER DEFAULT 0")
+	_, _ = DB.Exec("ALTER TABLE attack_logs ADD COLUMN ai_verdict TEXT DEFAULT ''")
+	_, _ = DB.Exec("ALTER TABLE attack_logs ADD COLUMN ja3_fingerprint TEXT DEFAULT ''")
+	_, _ = DB.Exec("ALTER TABLE attack_logs ADD COLUMN ja3_tool_name TEXT DEFAULT ''")
+	_, _ = DB.Exec("ALTER TABLE attack_logs ADD COLUMN is_spoofed_ua INTEGER DEFAULT 0")
 
 	// Ensure unique cryptographic JWT HMAC secret exists in settings table
 	var existingSecret string
@@ -389,13 +399,13 @@ func InitDB(dbPath string) {
 
 		_, err = DB.Exec(`
 			INSERT INTO users (username, password_hash, full_name, email, role, status)
-			VALUES ('admin', ?, 'Trưởng Quản Trị Hệ Thống (Super Admin)', 'admin@aawaf.enterprise', 'superadmin', 'active')
+			VALUES ('admin', ?, 'Trưởng Quản Trị Hệ Thống (Super Admin)', 'admin@dlu-waf.enterprise', 'superadmin', 'active')
 		`, string(hashBytes))
 
 		if err == nil {
 			banner := fmt.Sprintf(`
 ╔════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║                   🛡️  aaWAF ENTERPRISE — THIẾT LẬP TÀI KHOẢN BAN ĐẦU (FIRST BOOT)                  ║
+║                  🛡️  DLU-WAF ENTERPRISE — THIẾT LẬP TÀI KHOẢN BAN ĐẦU (FIRST BOOT)                 ║
 ╠════════════════════════════════════════════════════════════════════════════════════════════════════╣
 ║  Hệ thống phát hiện lần đầu triển khai sau khi clone repository.                                   ║
 ║  Tài khoản Quản trị Tối cao (SuperAdmin) đã được cấp phát tự động an toàn với chuẩn BCrypt:         ║
@@ -403,7 +413,7 @@ func InitDB(dbPath string) {
 ║    👉 Tên đăng nhập (Username): admin                                                              ║
 ║    👉 Mật khẩu khởi tạo:        %s                                                 ║
 ║    👉 Vai trò phân quyền:       superadmin (Toàn quyền quản trị, bảo mật & điều hành)              ║
-║    👉 Bảng điều khiển Console:  http://localhost:5173                                              ║
+║    👉 Bảng điều khiển Console:  http://localhost:8080                                              ║
 ║                                                                                                    ║
 ║  ⚠️  HƯỚNG DẪN TIẾP THEO:                                                                          ║
 ║    1. Đăng nhập vào hệ thống bằng tài khoản admin trên.                                            ║
@@ -416,7 +426,7 @@ func InitDB(dbPath string) {
 
 			// Also persist initial credentials to file for headless/docker-detached environments
 			credFilePath := filepath.Join(dir, "INITIAL_ADMIN_CREDENTIALS.txt")
-			_ = os.WriteFile(credFilePath, []byte(fmt.Sprintf("aaWAF Enterprise Initial Credentials:\nUsername: admin\nPassword: %s\nRole: superadmin\nGeneratedAt: %s\n", initialAdminPass, time.Now().Format(time.RFC3339))), 0600)
+			_ = os.WriteFile(credFilePath, []byte(fmt.Sprintf("DLU-WAF Enterprise Initial Credentials:\nUsername: admin\nPassword: %s\nRole: superadmin\nGeneratedAt: %s\n", initialAdminPass, time.Now().Format(time.RFC3339))), 0600)
 		}
 	}
 

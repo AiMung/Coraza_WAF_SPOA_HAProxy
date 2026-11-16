@@ -92,7 +92,7 @@ func siemWorker() {
 				"version":       "1",
 				"timestamp":     logItem.Timestamp,
 				"facility":      "security",
-				"app_name":      "aaWAF",
+				"app_name":      "DLU WAF",
 				"site_domain":   logItem.TargetHost,
 				"target_host":   logItem.TargetHost,
 				"src_ip":        logItem.ClientIP,
@@ -109,15 +109,15 @@ func siemWorker() {
 				"action":        logItem.Action,
 				"status":        logItem.Status,
 				"raw_payload":   logItem.RawPayload,
-				"elk_index":     fmt.Sprintf("aawaf-logs-%s", cleanDomain),
+				"elk_index":     fmt.Sprintf("dlu-waf-logs-%s", cleanDomain),
 			})
 			if err == nil {
 				payload = append(data, '\n')
 			}
 		} else {
-			// CEF:0|aaWAF|Enterprise WAF|2.0|RuleID|AttackType|Severity|extension
+			// CEF:0|DLU WAF|Enterprise WAF|2.0|RuleID|AttackType|Severity|extension
 			cef := fmt.Sprintf(
-				"CEF:0|aaWAF|Enterprise WAF|2.0|%d|%s|8|src=%s dst=%s cs1=%s cs1Label=SiteDomain request=%s requestMethod=%s act=%s msg=%s cs2=%s cs2Label=Country cs3=%s cs3Label=City\n",
+				"CEF:0|DLU WAF|Enterprise WAF|2.0|%d|%s|8|src=%s dst=%s cs1=%s cs1Label=SiteDomain request=%s requestMethod=%s act=%s msg=%s cs2=%s cs2Label=Country cs3=%s cs3Label=City\n",
 				logItem.RuleID, logItem.AttackType, logItem.ClientIP, logItem.TargetHost, logItem.TargetHost, logItem.URI, logItem.Method, logItem.Action, logItem.RuleMsg, logItem.Country, logItem.City,
 			)
 			payload = []byte(cef)
@@ -147,9 +147,9 @@ func siemWorker() {
 // TestSIEMConnection sends a test heartbeat message to verify SIEM target availability
 func TestSIEMConnection(host string, port int, protocol string, format string) error {
 	addr := fmt.Sprintf("%s:%d", host, port)
-	testMsg := []byte(fmt.Sprintf("CEF:0|aaWAF|Enterprise WAF|2.0|0|Heartbeat Test|1|msg=aaWAF SOC SIEM Connection Verified Successfully timestamp=%s\n", time.Now().Format(time.RFC3339)))
+	testMsg := []byte(fmt.Sprintf("CEF:0|DLU WAF|Enterprise WAF|2.0|0|Heartbeat Test|1|msg=DLU WAF SOC SIEM Connection Verified Successfully timestamp=%s\n", time.Now().Format(time.RFC3339)))
 	if format == "json_rfc5424" {
-		testMsg = []byte(fmt.Sprintf("{\"event\":\"HEARTBEAT\",\"app\":\"aaWAF\",\"status\":\"VERIFIED\",\"timestamp\":\"%s\"}\n", time.Now().Format(time.RFC3339)))
+		testMsg = []byte(fmt.Sprintf("{\"event\":\"HEARTBEAT\",\"app\":\"DLU WAF\",\"status\":\"VERIFIED\",\"timestamp\":\"%s\"}\n", time.Now().Format(time.RFC3339)))
 	}
 
 	proto := strings.ToLower(protocol)

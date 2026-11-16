@@ -41,7 +41,7 @@ services:
     environment:
       - TZ=Asia/Ho_Chi_Minh
       - HAPROXY_STATS_USER=admin
-      - HAPROXY_STATS_PASSWORD=aaWAF_Stats_Secret_2026!
+      - HAPROXY_STATS_PASSWORD=DLU-WAF_Stats_Secret_2026!
     volumes:
       - /usr/share/zoneinfo/Asia/Ho_Chi_Minh:/etc/localtime:ro
       - haproxy-config:/usr/local/etc/haproxy/config:rw
@@ -86,7 +86,7 @@ services:
       - AUDIT_LOG_PATH=/var/log/coraza/audit.log
       - FRONTEND_DIR=/app/frontend
       - HAPROXY_STATS_USER=admin
-      - HAPROXY_STATS_PASSWORD=aaWAF_Stats_Secret_2026!
+      - HAPROXY_STATS_PASSWORD=DLU-WAF_Stats_Secret_2026!
     depends_on:
       - coraza-spoa
     networks:

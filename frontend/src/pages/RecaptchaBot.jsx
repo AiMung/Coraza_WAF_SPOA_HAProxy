@@ -388,13 +388,13 @@ export default function RecaptchaBot() {
               width: '48px',
               height: '48px',
               borderRadius: '12px',
-              background: 'rgba(139, 92, 246, 0.2)',
-              border: '1px solid #a855f7',
+              background: 'rgba(16, 185, 129, 0.15)',
+              border: '1px solid #10b981',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '22px',
-              color: '#c084fc',
+              color: '#10b981',
             }}
           >
             <i className="fa-solid fa-shield-virus" />
@@ -499,14 +499,14 @@ export default function RecaptchaBot() {
         </div>
 
         <div style={{ background: '#ffffff', padding: '14px 18px', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#f5f3ff', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px' }}>
+          <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#f8fafc', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', border: '1px solid #e2e8f0' }}>
             <i className="fa-solid fa-sliders" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
               {lang === 'vi' ? 'Tùy Biến Riêng Từng Site' : 'Per-Site Overrides'}
             </div>
-            <div style={{ fontSize: '17px', fontWeight: 800, color: '#7c3aed' }}>
+            <div style={{ fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
               {customSitesCount} <span style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>/ {sites.length} {lang === 'vi' ? 'trang' : 'sites'}</span>
             </div>
           </div>

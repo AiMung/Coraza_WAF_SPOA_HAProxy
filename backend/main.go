@@ -14,12 +14,19 @@ import (
 )
 
 func main() {
-	log.Println("Starting Coraza WAF Management Backend API...")
-
 	dbPath := os.Getenv("DB_PATH")
 	if dbPath == "" {
 		dbPath = "./data/waf.db"
 	}
+
+	// 0. CLI Command Dispatcher (Password Management, Account Unlock, User Provisioning)
+	if len(os.Args) > 1 && (os.Args[1] == "-cli" || os.Args[1] == "cli") {
+		RunCLI(os.Args[2:], dbPath)
+		return
+	}
+
+	log.Println("Starting Coraza WAF Management Backend API...")
+
 	auditLogPath := os.Getenv("AUDIT_LOG_PATH")
 	if auditLogPath == "" {
 		auditLogPath = "/var/log/coraza/audit.log"
@@ -58,6 +65,9 @@ func main() {
 
 	// 9. Start Log Retention & Storage Protection Daemon in background
 	services.StartLogRetentionDaemon(dbPath, auditLogPath)
+
+	// 9b. Start Scheduled Executive Email Report Daemon (Daily 08:00 AM)
+	services.StartScheduledEmailReportDaemon()
 
 	// 10. Initialize Enterprise Extensions (Offline GeoIP, SIEM, Rate Limit, Exclusions, Webhooks, Geo-Fencing)
 	services.InitOfflineGeoIP()
@@ -140,6 +150,9 @@ func main() {
 		api.PUT("/users/:id", handlers.UpdateUser)
 		api.DELETE("/users/:id", handlers.DeleteUser)
 
+		// Web Terminal (MobaXterm Web Console CLI)
+		api.POST("/terminal/exec", handlers.TerminalExecHandler)
+
 		api.GET("/stats", handlers.GetStats)
 		api.GET("/logs", handlers.GetLogs)
 		api.GET("/logs/export", handlers.ExportLogs)
@@ -199,6 +212,7 @@ func main() {
 		api.GET("/rule-exclusions", handlers.GetRuleExclusions)
 		api.POST("/rule-exclusions", handlers.AddRuleExclusion)
 		api.DELETE("/rule-exclusions/:id", handlers.DeleteRuleExclusion)
+		api.POST("/rule-exclusions/bulk-delete", handlers.BulkDeleteRuleExclusions)
 		api.POST("/rule-exclusions/:id/toggle", handlers.ToggleRuleExclusion)
 
 		// Rate Limiting & Anti-Brute Force
@@ -229,6 +243,11 @@ func main() {
 
 		// Executive Security Assessment & PDF Print Report
 		api.GET("/reports/executive-summary", handlers.GetExecutiveSecuritySummary)
+
+		// AI WAF Anomaly Detector & TLS Fingerprinting
+		api.POST("/ai/inspect", handlers.InspectPayloadWithAI)
+		api.POST("/tls/inspect", handlers.InspectClientTLS)
+		api.GET("/tls/signatures", handlers.GetKnownTLSSignatures)
 	}
 
 	// Browser Challenge Page (Cloudflare / aaWAF Challenge)

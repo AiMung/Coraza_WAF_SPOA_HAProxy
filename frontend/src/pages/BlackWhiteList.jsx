@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { wafApi } from '../api/client';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useModal } from '../context/ModalContext';
 
 export const COUNTRY_OPTIONS = [
   { code: 'CN', name: 'Trung Quốc (China)', flag: '🇨🇳' },
@@ -64,16 +65,19 @@ const getCidrHostCount = (cidr = '') => {
 
 // GeoIP Resolver Helper
 const getGeoInfo = (ip = '') => {
-  if (!ip) return { flag: '🌐', country: 'Unknown', city: '' };
-  if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return { flag: '🏠', country: 'Localhost', city: 'Loopback' };
-  if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.16.') || ip.startsWith('172.18.')) return { flag: '🇻🇳', country: 'Vietnam (LAN)', city: 'Local Network' };
-  if (ip.startsWith('203.')) return { flag: '🇮🇩', country: 'Indonesia', city: 'Jakarta' };
-  if (ip.startsWith('5.') || ip.startsWith('34.') || ip.startsWith('45.')) return { flag: '🇺🇸', country: 'United States', city: 'San Jose' };
-  if (ip.startsWith('144.')) return { flag: '🇨🇷', country: 'Costa Rica', city: 'San Jose' };
-  if (ip.startsWith('114.')) return { flag: '🇸🇬', country: 'Singapore', city: 'Singapore' };
-  if (ip.startsWith('79.')) return { flag: '🇮🇷', country: 'Iran', city: 'Tehran' };
-  if (ip.startsWith('13.')) return { flag: '🇯🇵', country: 'Japan', city: 'Tokyo' };
-  return { flag: '🇻🇳', country: 'Vietnam', city: 'Ho Chi Minh City' };
+  if (!ip) return { flag: '🌐', country: 'Unknown', city: '', code: 'UNKNOWN' };
+  if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return { flag: '🏠', country: 'Localhost', city: 'Loopback', code: 'VN' };
+  if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.16.') || ip.startsWith('172.18.')) return { flag: '🇻🇳', country: 'Vietnam (LAN)', city: 'Local Network', code: 'VN' };
+  if (ip.startsWith('203.')) return { flag: '🇮🇩', country: 'Indonesia', city: 'Jakarta', code: 'ID' };
+  if (ip.startsWith('5.') || ip.startsWith('34.') || ip.startsWith('45.') || ip.startsWith('8.8.') || ip.startsWith('1.1.')) return { flag: '🇺🇸', country: 'United States', city: 'San Jose', code: 'US' };
+  if (ip.startsWith('144.')) return { flag: '🇨🇷', country: 'Costa Rica', city: 'San Jose', code: 'CR' };
+  if (ip.startsWith('114.')) return { flag: '🇸🇬', country: 'Singapore', city: 'Singapore', code: 'SG' };
+  if (ip.startsWith('79.')) return { flag: '🇮🇷', country: 'Iran', city: 'Tehran', code: 'IR' };
+  if (ip.startsWith('13.')) return { flag: '🇯🇵', country: 'Japan', city: 'Tokyo', code: 'JP' };
+  if (ip.startsWith('220.181.') || ip.startsWith('202.108.')) return { flag: '🇨🇳', country: 'China', city: 'Beijing', code: 'CN' };
+  if (ip.startsWith('185.178.')) return { flag: '🇷🇺', country: 'Russia', city: 'Moscow', code: 'RU' };
+  if (ip.startsWith('175.45.')) return { flag: '🇰🇵', country: 'North Korea', city: 'Pyongyang', code: 'KP' };
+  return { flag: '🇻🇳', country: 'Vietnam', city: 'Ho Chi Minh City', code: 'VN' };
 };
 
 // Clean timestamp formatter: HH:mm:ss · DD/MM/YYYY (GMT+7 Hà Nội)
@@ -123,6 +127,7 @@ export default function BlackWhiteList({
   onAddWhitelist,
 }) {
   const { lang, t } = useLanguage();
+  const modal = useModal();
   const [activeSubTab, setActiveSubTab] = useState('blacklist'); // 'blacklist' | 'whitelist'
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDuration, setFilterDuration] = useState('all'); // 'all' | 'temporary' | 'permanent'
@@ -191,19 +196,36 @@ export default function BlackWhiteList({
       setShowAddGeoModal(false);
       fetchGeoRules();
     } catch (err) {
-      alert(`Lỗi thêm quy tắc: ${err.message || err}`);
+      modal.alert({
+        title: lang === 'vi' ? 'Lỗi Thêm Quy Tắc' : 'Add Geo Rule Error',
+        message: String(err.message || err),
+        variant: 'danger',
+      });
     } finally {
       setSavingGeo(false);
     }
   };
 
   const handleDeleteGeoRule = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa quy tắc chặn quốc gia này?')) return;
+    const ok = await modal.confirm({
+      title: lang === 'vi' ? 'Xóa Quy Tắc Quốc Gia' : 'Delete Geo Rule',
+      message: lang === 'vi'
+        ? 'Bạn có chắc chắn muốn xóa quy tắc chặn quốc gia này? HAProxy sẽ giải phóng lưu lượng từ quốc gia này ngay lập tức.'
+        : 'Are you sure you want to delete this geo-fencing rule? HAProxy will release traffic from this country immediately.',
+      confirmText: lang === 'vi' ? 'Xóa Quy Tắc' : 'Delete Rule',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await wafApi.deleteGeoRule(id);
       fetchGeoRules();
     } catch (err) {
-      alert(`Lỗi xóa quy tắc: ${err.message || err}`);
+      modal.alert({
+        title: lang === 'vi' ? 'Lỗi Xóa Quy Tắc' : 'Error Deleting Rule',
+        message: String(err.message || err),
+        variant: 'danger',
+      });
     }
   };
 
@@ -212,7 +234,11 @@ export default function BlackWhiteList({
       await wafApi.toggleGeoRule(id);
       fetchGeoRules();
     } catch (err) {
-      alert(`Lỗi đổi trạng thái: ${err.message || err}`);
+      modal.alert({
+        title: lang === 'vi' ? 'Lỗi Đổi Trạng Thái' : 'Status Toggle Error',
+        message: String(err.message || err),
+        variant: 'danger',
+      });
     }
   };
 
@@ -263,7 +289,11 @@ export default function BlackWhiteList({
       setSelectedGeoRuleIds(new Set());
       fetchGeoRules();
     } catch (err) {
-      alert(`Lỗi đổi trạng thái hàng loạt: ${err.message || err}`);
+      modal.alert({
+        title: lang === 'vi' ? 'Lỗi Thao Tác Hàng Loạt' : 'Batch Toggle Error',
+        message: String(err.message || err),
+        variant: 'danger',
+      });
     } finally {
       setBatchGeoBusy(false);
     }
@@ -271,10 +301,16 @@ export default function BlackWhiteList({
 
   const handleBatchDeleteGeo = async () => {
     if (selectedGeoRuleIds.size === 0) return;
-    const msg = lang === 'vi'
-      ? `Bạn có chắc muốn xóa đồng loạt ${selectedGeoRuleIds.size} quy tắc quốc gia đã chọn?`
-      : `Are you sure you want to delete ${selectedGeoRuleIds.size} selected geo rules?`;
-    if (!window.confirm(msg)) return;
+    const ok = await modal.confirm({
+      title: lang === 'vi' ? 'Xóa Đồng Loạt Quy Tắc Địa Lý' : 'Batch Delete Geo Rules',
+      message: lang === 'vi'
+        ? `Bạn có chắc muốn xóa đồng loạt ${selectedGeoRuleIds.size} quy tắc quốc gia đã chọn?`
+        : `Are you sure you want to delete ${selectedGeoRuleIds.size} selected geo rules?`,
+      confirmText: lang === 'vi' ? 'Xóa Hàng Loạt' : 'Delete All',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
 
     setBatchGeoBusy(true);
     try {
@@ -284,7 +320,11 @@ export default function BlackWhiteList({
       setSelectedGeoRuleIds(new Set());
       fetchGeoRules();
     } catch (err) {
-      alert(`Lỗi xóa hàng loạt: ${err.message || err}`);
+      modal.alert({
+        title: lang === 'vi' ? 'Lỗi Xóa Hàng Loạt' : 'Batch Delete Error',
+        message: String(err.message || err),
+        variant: 'danger',
+      });
     } finally {
       setBatchGeoBusy(false);
     }
@@ -307,7 +347,11 @@ export default function BlackWhiteList({
       }
       fetchGeoRules();
     } catch (err) {
-      alert(`Lỗi thêm nhóm quốc gia: ${err.message || err}`);
+      modal.alert({
+        title: lang === 'vi' ? 'Lỗi Thêm Nhóm Quốc Gia' : 'Add Cluster Error',
+        message: String(err.message || err),
+        variant: 'danger',
+      });
     } finally {
       setBatchGeoBusy(false);
     }
@@ -445,11 +489,15 @@ export default function BlackWhiteList({
 
   const handleToggleVnOnly = async () => {
     if (!isVnOnlyActive) {
-      const ok = window.confirm(
-        lang === 'vi'
-          ? 'Kích hoạt Chế độ Bảo Vệ Nội Địa (VN-Only)?\nToàn bộ các yêu cầu từ ngoài lãnh thổ Việt Nam sẽ bị chặn đứng tại HAProxy (403 Forbidden).'
-          : 'Enable Vietnam-Only Defense Mode?\nAll foreign origin requests will be blocked at HAProxy (403 Forbidden).'
-      );
+      const ok = await modal.confirm({
+        title: lang === 'vi' ? 'Kích Hoạt Chế Độ VN-Only' : 'Activate Vietnam-Only Defense',
+        message: lang === 'vi'
+          ? 'Toàn bộ các yêu cầu từ ngoài lãnh thổ Việt Nam sẽ bị chặn đứng tại HAProxy (403 Forbidden). Bạn có chắc chắn muốn kích hoạt?'
+          : 'All foreign origin requests will be blocked at HAProxy (403 Forbidden). Are you sure you want to proceed?',
+        confirmText: lang === 'vi' ? 'Bật VN-Only' : 'Enable VN-Only',
+        cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+        variant: 'warning',
+      });
       if (!ok) return;
       const allForeign = [
         { code: 'CN', name: 'Trung Quốc' },
@@ -466,11 +514,15 @@ export default function BlackWhiteList({
       ];
       await handleAddCluster(allForeign);
     } else {
-      const ok = window.confirm(
-        lang === 'vi'
-          ? 'Tắt Chế độ VN-Only và khôi phục lưu lượng quốc tế?'
-          : 'Disable VN-Only Mode and restore global access?'
-      );
+      const ok = await modal.confirm({
+        title: lang === 'vi' ? 'Tắt Chế Độ VN-Only' : 'Disable Vietnam-Only Defense',
+        message: lang === 'vi'
+          ? 'Hệ thống sẽ gỡ bỏ các rào chắn ngoại quốc và khôi phục lưu lượng truy cập quốc tế. Bạn có chắc chắn muốn tắt?'
+          : 'Disable Vietnam-only defense mode and restore global international access?',
+        confirmText: lang === 'vi' ? 'Tắt & Mở Toàn Cầu' : 'Disable & Restore Global',
+        cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+        variant: 'warning',
+      });
       if (!ok) return;
       for (const r of geoRules) {
         if (r.country_code !== 'VN') {
@@ -502,10 +554,16 @@ export default function BlackWhiteList({
   const handleBatchUnban = async () => {
     if (selectedRuleIds.size === 0) return;
     const count = selectedRuleIds.size;
-    const msg = lang === 'vi'
-      ? `Bạn có chắc chắn muốn gỡ bỏ đồng thời ${count} địa chỉ IP đã chọn khỏi danh sách? HAProxy sẽ tự động giải phóng các kết nối này.`
-      : `Are you sure you want to unban/remove ${count} selected IPs? HAProxy will release these immediately.`;
-    if (!window.confirm(msg)) return;
+    const ok = await modal.confirm({
+      title: lang === 'vi' ? 'Gỡ Bỏ Đồng Loạt IP' : 'Batch Release IPs',
+      message: lang === 'vi'
+        ? `Bạn có chắc chắn muốn gỡ bỏ đồng thời ${count} địa chỉ IP đã chọn khỏi danh sách kiểm soát? HAProxy sẽ tự động giải phóng các kết nối này.`
+        : `Are you sure you want to unban/release ${count} selected IPs? HAProxy will release these immediately.`,
+      confirmText: lang === 'vi' ? 'Gỡ Bỏ Tất Cả' : 'Release All',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
 
     setBatchBusy(true);
     try {
@@ -716,16 +774,16 @@ export default function BlackWhiteList({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '5px',
-            color: '#7e22ce',
+            color: '#334155',
             fontSize: '11px',
             fontWeight: 700,
-            background: '#f3e8ff',
+            background: '#f1f5f9',
             padding: '2px 8px',
             borderRadius: '6px',
-            border: '1px solid #e9d5ff',
+            border: '1px solid #cbd5e1',
           }}
         >
-          <i className="fa-solid fa-infinity"></i> Vĩnh viễn
+          <i className="fa-solid fa-infinity"></i> {lang === 'vi' ? 'Vĩnh viễn' : 'Permanent'}
         </span>
       );
     }
@@ -805,7 +863,11 @@ export default function BlackWhiteList({
     if (extendSelectedDuration === 'custom') {
       const num = parseInt(extendCustomNumber, 10);
       if (isNaN(num) || num <= 0) {
-        alert('Vui lòng nhập số lượng thời gian hợp lệ lớn hơn 0');
+        modal.alert({
+          title: lang === 'vi' ? 'Thời Gian Không Hợp Lệ' : 'Invalid Duration',
+          message: lang === 'vi' ? 'Vui lòng nhập số lượng thời gian hợp lệ lớn hơn 0' : 'Please enter a valid duration greater than 0',
+          variant: 'warning',
+        });
         return;
       }
       finalDuration = `${num}${extendCustomUnit}`;
@@ -918,11 +980,11 @@ export default function BlackWhiteList({
               width: '40px',
               height: '40px',
               borderRadius: '10px',
-              background: '#f3e8ff',
+              background: '#f1f5f9',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#9333ea',
+              color: '#475569',
               fontSize: '18px',
             }}
           >
@@ -932,7 +994,7 @@ export default function BlackWhiteList({
             <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.4px' }}>
               {lang === 'vi' ? 'Cấm Vĩnh Viễn' : 'Permanent Bans'}
             </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: '#9333ea', marginTop: '2px' }}>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
               {permanentCount} <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 400 }}>IP</span>
             </div>
           </div>
@@ -963,7 +1025,7 @@ export default function BlackWhiteList({
               fontSize: '18px',
             }}
           >
-            <i className="fa-solid fa-shield-check"></i>
+            <i className="fa-solid fa-circle-check"></i>
           </div>
           <div>
             <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.4px' }}>
@@ -1447,7 +1509,7 @@ export default function BlackWhiteList({
                         gap: '4px',
                       }}
                     >
-                      <i className="fa-solid fa-shield-check"></i> Whitelist
+                      <i className="fa-solid fa-circle-check"></i> Whitelist
                     </button>
                   </>
                 )}
@@ -1565,7 +1627,7 @@ export default function BlackWhiteList({
                 transition: 'all 0.15s',
               }}
             >
-              <i className="fa-solid fa-shield-check"></i>
+              <i className="fa-solid fa-circle-check"></i>
               <span>Whitelist</span>
               <span
                 style={{
@@ -1897,7 +1959,11 @@ export default function BlackWhiteList({
                             });
                             fetchGeoRules();
                           } catch (err) {
-                            alert(err.message || 'Lỗi thêm quốc gia');
+                            modal.alert({
+                              title: lang === 'vi' ? 'Lỗi Thêm Quốc Gia' : 'Add Country Error',
+                              message: String(err.message || (lang === 'vi' ? 'Lỗi thêm quốc gia' : 'Failed to add country rule')),
+                              variant: 'danger',
+                            });
                           }
                         }}
                         style={{
@@ -3019,7 +3085,7 @@ export default function BlackWhiteList({
 
               <div style={{ marginBottom: '16px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '14px' }}>
                 <strong style={{ color: '#16a34a', fontSize: '13.5px', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                  <i className="fa-solid fa-shield-check"></i> Whitelist Bypass Acceleration
+                  <i className="fa-solid fa-circle-check"></i> Whitelist Bypass Acceleration
                 </strong>
                 <p style={{ margin: 0, fontSize: '12.5px', color: '#475569' }}>
                   Nếu IP thuộc <strong>Whitelist</strong>, HAProxy cho phép lưu lượng đi thẳng tới Backend Web Server và <strong>bỏ qua toàn bộ bước kiểm tra Coraza SPOA</strong>. Rất phù hợp cho luồng giám sát nội bộ, API đối tác tin cậy hoặc máy chủ quản trị.

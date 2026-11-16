@@ -9,9 +9,9 @@ const VIRTUAL_PATCHING_PRESETS = [
     key: 'log4j',
     name: 'Log4j JNDI RCE (CVE-2021-44228)',
     badge: 'CVE-2021-44228',
-    color: '#dc2626',
-    bg: '#fee2e2',
-    icon: 'fa-bolt',
+    color: '#2563eb',
+    bg: '#f0f9ff',
+    icon: 'fa-shield-halved',
     description: 'Chặn khai thác JNDI LDAP/RMI Injection qua biến môi trường hoặc Request Headers',
     severity: 'CRITICAL',
     action: 'deny',
@@ -22,9 +22,9 @@ const VIRTUAL_PATCHING_PRESETS = [
     key: 'spring4shell',
     name: 'Spring4Shell ClassLoader RCE (CVE-2022-22965)',
     badge: 'CVE-2022-22965',
-    color: '#ea580c',
-    bg: '#ffedd5',
-    icon: 'fa-shield-virus',
+    color: '#2563eb',
+    bg: '#f0f9ff',
+    icon: 'fa-shield-halved',
     description: 'Chặn kỹ thuật ghi đè ClassLoader AccessLogValve trên ứng dụng Spring Core Framework',
     severity: 'CRITICAL',
     action: 'deny',
@@ -35,9 +35,9 @@ const VIRTUAL_PATCHING_PRESETS = [
     key: 'sqli_advanced',
     name: 'SQLi Deep Inspection (UNION SELECT / Blind)',
     badge: 'SQL Injection',
-    color: '#b91c1c',
-    bg: '#fee2e2',
-    icon: 'fa-syringe',
+    color: '#2563eb',
+    bg: '#f0f9ff',
+    icon: 'fa-database',
     description: 'Bóc tách từ khóa tiêm nhiễm SQL độc hại UNION SELECT, information_schema, sleep, benchmark',
     severity: 'CRITICAL',
     action: 'deny',
@@ -48,8 +48,8 @@ const VIRTUAL_PATCHING_PRESETS = [
     key: 'xss_advanced',
     name: 'XSS Scripting & Event Handler Shield',
     badge: 'XSS Defense',
-    color: '#d97706',
-    bg: '#fef3c7',
+    color: '#2563eb',
+    bg: '#f0f9ff',
     icon: 'fa-code',
     description: 'Chặn chèn mã JavaScript độc hại qua các thuộc tính HTML event onerror, onload, script tag',
     severity: 'CRITICAL',
@@ -61,8 +61,8 @@ const VIRTUAL_PATCHING_PRESETS = [
     key: 'lfi_traversal',
     name: 'Path Traversal & System File Access (/etc/passwd)',
     badge: 'LFI / Traversal',
-    color: '#7c3aed',
-    bg: '#ede9fe',
+    color: '#2563eb',
+    bg: '#f0f9ff',
     icon: 'fa-folder-open',
     description: 'Chặn ký tự nhảy thư mục ../.. và nỗ lực đọc trộm file cấu hình hệ thống máy chủ',
     severity: 'CRITICAL',
@@ -74,8 +74,8 @@ const VIRTUAL_PATCHING_PRESETS = [
     key: 'scanner_shield',
     name: 'Vulnerability Scanner Probing (sqlmap / nikto / masscan)',
     badge: 'Scanner Drop',
-    color: '#0284c7',
-    bg: '#e0f2fe',
+    color: '#2563eb',
+    bg: '#f0f9ff',
     icon: 'fa-robot',
     description: 'Chặn đứng lưu lượng do các công cụ quét tự động gửi đến từ tầng nhận diện User-Agent',
     severity: 'CRITICAL',
@@ -87,8 +87,8 @@ const VIRTUAL_PATCHING_PRESETS = [
     key: 'api_key_enforce',
     name: 'API Header Secret Key Enforcement (X-API-Key)',
     badge: 'API Security',
-    color: '#059669',
-    bg: '#dcfce7',
+    color: '#2563eb',
+    bg: '#f0f9ff',
     icon: 'fa-key',
     description: 'Bắt buộc các truy vấn đến /api/ phải có Header X-API-Key hợp lệ, từ chối request thiếu token',
     severity: 'CRITICAL',
@@ -178,6 +178,7 @@ export default function CustomRules() {
 
   // Toast
   const [toast, setToast] = useState(null);
+  const [selectedExclusionIds, setSelectedExclusionIds] = useState([]);
   const showToast = (message, kind = 'ok') => {
     setToast({ message, kind });
     setTimeout(() => setToast(null), 3000);
@@ -234,6 +235,20 @@ export default function CustomRules() {
     loadRateLimits();
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (showExclusionModal) setShowExclusionModal(false);
+        else if (showRateLimitModal) setShowRateLimitModal(false);
+        else if (showEditModal) setShowEditModal(false);
+        else if (showCodeModal) setShowCodeModal(false);
+        else if (showCheatsheetModal) setShowCheatsheetModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showEditModal, showCodeModal, showCheatsheetModal, showExclusionModal, showRateLimitModal]);
+
   const handleToggleExclusion = async (ex) => {
     try {
       const res = await wafApi.toggleRuleExclusion(ex.id);
@@ -246,18 +261,48 @@ export default function CustomRules() {
 
   const handleDeleteExclusion = async (ex) => {
     const ok = await modal.confirm({
-      title: 'Xóa Ngoại Lệ CRS',
-      message: `Bạn có chắc muốn xóa ngoại lệ cho Rule #${ex.rule_id} trên đường dẫn ${ex.target_path}?`,
-      confirmText: 'Xóa',
+      title: lang === 'vi' ? 'Xóa Ngoại Lệ CRS' : 'Delete CRS Exclusion',
+      message: lang === 'vi'
+        ? `Bạn có chắc muốn xóa ngoại lệ cho Rule #${ex.rule_id} trên đường dẫn ${ex.target_path}?`
+        : `Are you sure you want to remove exclusion for Rule #${ex.rule_id} on path ${ex.target_path}?`,
+      confirmText: lang === 'vi' ? 'Xóa Ngoại Lệ' : 'Delete Exclusion',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
       variant: 'danger',
     });
     if (!ok) return;
     try {
       await wafApi.deleteRuleExclusion(ex.id);
-      showToast(`Đã xóa ngoại lệ #${ex.rule_id}`);
+      showToast(lang === 'vi' ? `Đã xóa ngoại lệ #${ex.rule_id}` : `Deleted exclusion #${ex.rule_id}`);
+      setSelectedExclusionIds((prev) => prev.filter((id) => id !== ex.id));
       loadExclusions();
     } catch (err) {
-      showToast('Lỗi xóa ngoại lệ: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Lỗi xóa ngoại lệ: ' : 'Failed to delete exclusion: ') + (err.message || err), 'err');
+    }
+  };
+
+  const handleBulkDeleteExclusions = async () => {
+    if (selectedExclusionIds.length === 0) return;
+    const ok = await modal.confirm({
+      title: lang === 'vi' ? 'Xóa Hàng Loạt Ngoại Lệ CRS' : 'Bulk Delete CRS Exclusions',
+      message: lang === 'vi'
+        ? `Bạn có chắc muốn xóa vĩnh viễn ${selectedExclusionIds.length} ngoại lệ đã chọn? Coraza WAF sẽ lập tức khôi phục kiểm tra toàn diện 100% cho các quy tắc này.`
+        : `Are you sure you want to permanently delete ${selectedExclusionIds.length} selected exclusions? Full CRS protection will be restored.`,
+      confirmText: lang === 'vi' ? `Xóa ${selectedExclusionIds.length} Ngoại Lệ` : `Delete ${selectedExclusionIds.length} Exclusions`,
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    try {
+      setActionLoading(true);
+      await wafApi.bulkDeleteRuleExclusions(selectedExclusionIds);
+      showToast(lang === 'vi' ? `Đã xóa thành công ${selectedExclusionIds.length} ngoại lệ CRS` : `Successfully deleted ${selectedExclusionIds.length} exclusions`);
+      setSelectedExclusionIds([]);
+      loadExclusions();
+    } catch (err) {
+      showToast((lang === 'vi' ? 'Lỗi xóa hàng loạt: ' : 'Failed to bulk delete: ') + (err.message || err), 'err');
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -271,11 +316,11 @@ export default function CustomRules() {
         target_param: (exclusionForm.target_param || '').trim(),
         phase: Number(exclusionForm.phase) || 2,
       });
-      showToast('Đã tạo và kích hoạt ngoại lệ Coraza CRS thành công');
+      showToast(lang === 'vi' ? 'Đã tạo và kích hoạt ngoại lệ Coraza CRS thành công' : 'Successfully created and applied CRS rule exclusion');
       setShowExclusionModal(false);
       loadExclusions();
     } catch (err) {
-      showToast('Lỗi lưu ngoại lệ: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Lỗi lưu ngoại lệ: ' : 'Failed to save exclusion: ') + (err.message || err), 'err');
     } finally {
       setActionLoading(false);
     }
@@ -284,18 +329,21 @@ export default function CustomRules() {
   const handleToggleRateLimit = async (rl) => {
     try {
       const res = await wafApi.toggleRateLimitRule(rl.id);
-      showToast(res.message || 'Đã đổi trạng thái quy tắc Rate Limit');
+      showToast(res.message || (lang === 'vi' ? 'Đã đổi trạng thái quy tắc Rate Limit' : 'Updated Rate Limit rule status'));
       setRateLimits((prev) => prev.map((r) => (r.id === rl.id ? { ...r, enabled: !r.enabled } : r)));
     } catch (err) {
-      showToast('Lỗi đổi trạng thái: ' + (err.message || err), 'err');
+      showToast((lang === 'vi' ? 'Lỗi đổi trạng thái: ' : 'Status update failed: ') + (err.message || err), 'err');
     }
   };
 
   const handleDeleteRateLimit = async (rl) => {
     const ok = await modal.confirm({
-      title: 'Xóa Giới Hạn Tần Suất',
-      message: `Bạn có chắc muốn xóa quy tắc giới hạn tần suất "${rl.name}"?`,
-      confirmText: 'Xóa',
+      title: lang === 'vi' ? 'Xóa Giới Hạn Tần Suất' : 'Delete Rate Limit Rule',
+      message: lang === 'vi'
+        ? `Bạn có chắc muốn xóa quy tắc giới hạn tần suất "${rl.name}"?`
+        : `Are you sure you want to delete rate limit rule "${rl.name}"?`,
+      confirmText: lang === 'vi' ? 'Xóa Quy Tắc' : 'Delete Rule',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
       variant: 'danger',
     });
     if (!ok) return;
@@ -528,10 +576,12 @@ export default function CustomRules() {
 
   const handleDelete = async (rule) => {
     const ok = await modal.confirm({
-      title: 'Xóa Quy Tắc Tùy Biến',
-      message: `Bạn có chắc chắn muốn xóa quy tắc [${rule.rule_id}] "${rule.name}"? Quy tắc này sẽ bị gỡ bỏ vĩnh viễn khỏi tệp cấu hình của Coraza WAF.`,
-      confirmText: 'Xóa Quy Tắc',
-      cancelText: 'Hủy Bỏ',
+      title: lang === 'vi' ? 'Xóa Quy Tắc Tùy Biến' : 'Delete Custom Rule',
+      message: lang === 'vi'
+        ? `Bạn có chắc chắn muốn xóa quy tắc [${rule.rule_id}] "${rule.name}"? Quy tắc này sẽ bị gỡ bỏ vĩnh viễn khỏi tệp cấu hình của Coraza WAF.`
+        : `Are you sure you want to delete custom rule [${rule.rule_id}] "${rule.name}"? This rule will be removed permanently from Coraza WAF.`,
+      confirmText: lang === 'vi' ? 'Xóa Quy Tắc' : 'Delete Rule',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
       variant: 'danger',
     });
     if (!ok) return;
@@ -734,11 +784,11 @@ export default function CustomRules() {
               width: '40px',
               height: '40px',
               borderRadius: '10px',
-              background: '#e0f2fe',
+              background: '#dbeafe',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#0284c7',
+              color: '#2563eb',
               fontSize: '18px',
             }}
           >
@@ -748,7 +798,7 @@ export default function CustomRules() {
             <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.4px' }}>
               {lang === 'vi' ? 'Ngoại Lệ CRS' : 'CRS Exclusions'}
             </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0284c7', marginTop: '2px' }}>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>
               {exclusions.length} <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 500 }}>rules</span>
             </div>
           </div>
@@ -877,7 +927,7 @@ export default function CustomRules() {
             }}
             title={lang === 'vi' ? 'Xuất toàn bộ quy tắc ra file cấu hình ModSecurity' : 'Export rules to ModSecurity .conf file'}
           >
-            <i className="fa-solid fa-file-arrow-down" style={{ color: '#0284c7' }} />
+            <i className="fa-solid fa-file-arrow-down" style={{ color: '#2563eb' }} />
             <span>{lang === 'vi' ? 'Xuất .CONF' : 'Export .CONF'}</span>
           </button>
 
@@ -971,7 +1021,7 @@ export default function CustomRules() {
             borderRadius: '8px',
             border: subTab === 'exclusions' ? '1px solid #7dd3fc' : '1px solid #e2e8f0',
             background: subTab === 'exclusions' ? '#f0f9ff' : '#ffffff',
-            color: subTab === 'exclusions' ? '#0369a1' : '#475569',
+            color: subTab === 'exclusions' ? '#1d4ed8' : '#475569',
             fontSize: '13px',
             fontWeight: 700,
             cursor: 'pointer',
@@ -980,9 +1030,9 @@ export default function CustomRules() {
             gap: '8px',
           }}
         >
-          <i className="fa-solid fa-shield-halved" style={{ color: subTab === 'exclusions' ? '#0284c7' : '#94a3b8' }}></i>
+          <i className="fa-solid fa-shield-halved" style={{ color: subTab === 'exclusions' ? '#2563eb' : '#94a3b8' }}></i>
           <span>{lang === 'vi' ? 'Triệt Tiêu Cảnh Báo Giả (Rule Exclusions)' : 'Rule Exclusions'}</span>
-          <span style={{ fontSize: '11px', background: subTab === 'exclusions' ? '#e0f2fe' : '#f1f5f9', padding: '1px 6px', borderRadius: '10px' }}>
+          <span style={{ fontSize: '11px', background: subTab === 'exclusions' ? '#dbeafe' : '#f1f5f9', padding: '1px 6px', borderRadius: '10px' }}>
             {exclusions.length}
           </span>
         </button>
@@ -1014,130 +1064,127 @@ export default function CustomRules() {
 
       {subTab === 'rules' && (
         <>
-          {/* Virtual Patching Presets Bar - Executive Arsenal Design */}
+          {/* Virtual Patching Presets Bar - Enterprise Security Control Style */}
           <div
             style={{
-              background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
-              border: '1px solid #cbd5e1',
-              borderRadius: '12px',
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderLeft: '4px solid #2563eb',
+              borderRadius: '10px',
               padding: '16px 20px',
               marginBottom: '16px',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
               position: 'relative',
-              overflow: 'hidden',
             }}
           >
-            <div
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                height: '3px',
-                background: 'linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #f59e0b)',
-              }}
-            />
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <span
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: '28px',
-                    height: '28px',
+                    width: '34px',
+                    height: '34px',
                     borderRadius: '8px',
-                    background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-                    color: '#ffffff',
-                    fontSize: '13px',
-                    boxShadow: '0 2px 6px rgba(234,88,12,0.3)',
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    color: '#1d4ed8',
+                    fontSize: '15px',
                   }}
                 >
-                  <i className="fa-solid fa-bolt-lightning" />
+                  <i className="fa-solid fa-shield-virus" />
                 </span>
                 <div>
-                  <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', letterSpacing: '0.2px' }}>
-                    {lang === 'vi' ? 'KHO VŨ KHÍ VÁ LỖ HỔNG KHẨN CẤP (1-CLICK VIRTUAL PATCHING)' : 'VIRTUAL PATCHING & THREAT DEFENSE ARSENAL'}
-                  </span>
-                  <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '1px' }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a', letterSpacing: '0.1px' }}>
+                    {lang === 'vi' ? 'THƯ VIỆN BẢN VÁ ẢO & MẪU QUY TẮC AN NINH (VIRTUAL PATCHING PRESETS)' : 'VIRTUAL PATCHING & THREAT DEFENSE PRESETS'}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
                     {lang === 'vi'
-                      ? 'Áp dụng tức thì các mẫu ModSec SecRule chuẩn RFC để đối phó Zero-Day CVE và tấn công OWASP'
-                      : 'Instantly apply RFC-compliant SecRule presets to counter Zero-Day CVEs and OWASP attack vectors'}
+                      ? 'Chọn mẫu chữ ký phòng thủ chuẩn ModSecurity SecRule RFC để áp dụng nhanh cho các lỗ hổng Zero-Day CVE và hiểm họa OWASP Top 10'
+                      : 'Apply verified RFC-compliant SecRule templates to rapidly mitigate Zero-Day CVEs and OWASP Top 10 attack vectors'}
                   </div>
                 </div>
               </div>
               <span
                 style={{
-                  fontSize: '11px',
+                  fontSize: '11.5px',
                   fontWeight: 600,
-                  color: '#475569',
-                  background: '#ffffff',
-                  padding: '4px 10px',
-                  borderRadius: '20px',
-                  border: '1px solid #cbd5e1',
+                  color: '#0369a1',
+                  background: '#f0f9ff',
+                  padding: '5px 12px',
+                  borderRadius: '6px',
+                  border: '1px solid #bae6fd',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '5px',
+                  gap: '6px',
                 }}
               >
-                <i className="fa-solid fa-wand-magic-sparkles" style={{ color: '#8b5cf6' }} />
-                {lang === 'vi' ? '1-Chạm sinh luật' : '1-Click Auto Deploy'}
+                <i className="fa-solid fa-bolt" style={{ color: '#0284c7' }} />
+                {lang === 'vi' ? '1-Chạm Áp Dụng SecRule' : '1-Click SecRule Presets'}
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              {VIRTUAL_PATCHING_PRESETS.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() => applyRulePreset(p)}
-                  title={p.description}
-                  style={{
-                    padding: '7px 14px',
-                    borderRadius: '8px',
-                    border: `1px solid ${p.color}35`,
-                    background: '#ffffff',
-                    color: p.color,
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                    transition: 'all 0.18s cubic-bezier(0.4, 0, 0.2, 1)',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = p.bg;
-                    e.currentTarget.style.borderColor = p.color;
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = `0 4px 12px ${p.color}25`;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = '#ffffff';
-                    e.currentTarget.style.borderColor = `${p.color}35`;
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.04)';
-                  }}
-                >
-                  <span
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {VIRTUAL_PATCHING_PRESETS.map((p) => {
+                const isCve = p.badge.startsWith('CVE-');
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => applyRulePreset(p)}
+                    title={p.description}
                     style={{
-                      width: '20px',
-                      height: '20px',
-                      borderRadius: '5px',
-                      background: p.bg,
+                      padding: '6px 12px',
+                      borderRadius: '6px',
+                      border: '1px solid #e2e8f0',
+                      background: '#f8fafc',
+                      color: '#1e293b',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '10.5px',
-                      color: p.color,
+                      gap: '7px',
+                      boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                      transition: 'all 0.15s ease-in-out',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = '#ffffff';
+                      e.currentTarget.style.borderColor = isCve ? '#f87171' : '#3b82f6';
+                      e.currentTarget.style.color = isCve ? '#b91c1c' : '#1d4ed8';
+                      e.currentTarget.style.transform = 'translateY(-1px)';
+                      e.currentTarget.style.boxShadow = isCve ? '0 2px 6px rgba(220,38,38,0.12)' : '0 2px 6px rgba(37,99,235,0.12)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = '#f8fafc';
+                      e.currentTarget.style.borderColor = '#e2e8f0';
+                      e.currentTarget.style.color = '#1e293b';
+                      e.currentTarget.style.transform = 'translateY(0)';
+                      e.currentTarget.style.boxShadow = '0 1px 2px rgba(0,0,0,0.03)';
                     }}
                   >
-                    <i className={`fa-solid ${p.icon}`} />
-                  </span>
-                  <span>{p.badge}</span>
-                </button>
-              ))}
+                    <span
+                      style={{
+                        width: '18px',
+                        height: '18px',
+                        borderRadius: '4px',
+                        background: isCve ? '#fef2f2' : '#eff6ff',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '10px',
+                        color: isCve ? '#dc2626' : '#2563eb',
+                      }}
+                    >
+                      <i className={`fa-solid ${p.icon}`} />
+                    </span>
+                    <span style={{ fontFamily: isCve ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : 'inherit', letterSpacing: isCve ? '-0.2px' : 'normal' }}>
+                      {p.badge}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1382,7 +1429,7 @@ export default function CustomRules() {
                                 fontWeight: 700,
                                 whiteSpace: 'nowrap',
                                 background: rule.phase === 1 ? '#f0f9ff' : '#faf5ff',
-                                color: rule.phase === 1 ? '#0369a1' : '#7e22ce',
+                                color: rule.phase === 1 ? '#1d4ed8' : '#7e22ce',
                                 border: `1px solid ${rule.phase === 1 ? '#bae6fd' : '#e9d5ff'}`,
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -1610,7 +1657,7 @@ export default function CustomRules() {
             gap: '8px',
             padding: '8px 16px',
             borderRadius: '6px',
-            background: '#0284c7',
+            background: '#2563eb',
             color: '#fff',
             fontSize: '13px',
             fontWeight: 600,
@@ -1621,6 +1668,76 @@ export default function CustomRules() {
           <i className="fa-solid fa-plus" /> {lang === 'vi' ? 'Thêm Ngoại Lệ Mới' : 'Add New Exclusion'}
         </button>
       </div>
+
+      {/* Batch Action Bar for Rule Exclusions */}
+      {selectedExclusionIds.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '10px 16px',
+            borderRadius: '8px',
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            marginBottom: '14px',
+            animation: 'fadeInPanel 0.15s ease',
+          }}
+        >
+          <div style={{ fontSize: '13px', fontWeight: 700, color: '#dc2626', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <i className="fa-solid fa-list-check" style={{ fontSize: '15px' }} />
+            <span>
+              {lang === 'vi'
+                ? `Đã chọn ${selectedExclusionIds.length} ngoại lệ CRS`
+                : `${selectedExclusionIds.length} CRS exclusions selected`}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => setSelectedExclusionIds([])}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#475569',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {lang === 'vi' ? 'Bỏ chọn' : 'Deselect'}
+            </button>
+            <button
+              type="button"
+              disabled={actionLoading}
+              onClick={handleBulkDeleteExclusions}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '6px',
+                border: 'none',
+                background: '#dc2626',
+                color: '#ffffff',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: actionLoading ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                boxShadow: '0 2px 4px rgba(220, 38, 38, 0.25)',
+              }}
+            >
+              <i className={`fa-solid ${actionLoading ? 'fa-spinner fa-spin' : 'fa-trash-can'}`} />
+              <span>
+                {lang === 'vi'
+                  ? `Xóa ${selectedExclusionIds.length} mục đã chọn`
+                  : `Delete ${selectedExclusionIds.length} selected`}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div
@@ -1636,6 +1753,21 @@ export default function CustomRules() {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
             <thead>
               <tr style={{ background: '#f8fafc', color: '#64748b', borderBottom: '1px solid #e2e8f0' }}>
+                <th style={{ padding: '12px 14px', width: '40px', textAlign: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={exclusions.length > 0 && selectedExclusionIds.length === exclusions.length}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedExclusionIds(exclusions.map((ex) => ex.id));
+                      } else {
+                        setSelectedExclusionIds([]);
+                      }
+                    }}
+                    style={{ cursor: 'pointer', width: '15px', height: '15px', accentColor: '#2563eb' }}
+                    title={lang === 'vi' ? 'Chọn tất cả ngoại lệ' : 'Select all exclusions'}
+                  />
+                </th>
                 <th style={{ padding: '12px 16px', fontWeight: 700, width: '90px', fontSize: '11.5px', textTransform: 'uppercase' }}>Rule ID</th>
                 <th style={{ padding: '12px 16px', fontWeight: 700, fontSize: '11.5px', textTransform: 'uppercase' }}>{lang === 'vi' ? 'Tên & Mô Tả Ngoại Lệ' : 'Name & Description'}</th>
                 <th style={{ padding: '12px 16px', fontWeight: 700, width: '140px', fontSize: '11.5px', textTransform: 'uppercase' }}>Domain</th>
@@ -1648,13 +1780,13 @@ export default function CustomRules() {
             <tbody>
               {exclusionsLoading ? (
                 <tr>
-                  <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
                     <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: '8px' }} /> {lang === 'vi' ? 'Đang tải danh sách ngoại lệ CRS...' : 'Loading CRS exclusions...'}
                   </td>
                 </tr>
               ) : exclusions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: '#94a3b8' }}>
                     <i className="fa-solid fa-circle-check" style={{ marginRight: '8px', color: '#10b981' }} /> {lang === 'vi' ? 'Chưa có ngoại lệ nào được tạo. Toàn bộ CRS đang hoạt động ở chế độ nghiêm ngặt chuẩn quốc tế.' : 'No exclusions defined. OWASP CRS is operating in strict mode across all endpoints.'}
                   </td>
                 </tr>
@@ -1664,10 +1796,25 @@ export default function CustomRules() {
                     key={ex.id}
                     style={{
                       borderBottom: '1px solid #f1f5f9',
-                      background: ex.enabled ? '#ffffff' : '#f8fafc',
+                      background: selectedExclusionIds.includes(ex.id) ? '#eff6ff' : ex.enabled ? '#ffffff' : '#f8fafc',
                       opacity: ex.enabled ? 1 : 0.65,
+                      transition: 'background 0.15s ease',
                     }}
                   >
+                    <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedExclusionIds.includes(ex.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedExclusionIds((prev) => [...prev, ex.id]);
+                          } else {
+                            setSelectedExclusionIds((prev) => prev.filter((id) => id !== ex.id));
+                          }
+                        }}
+                        style={{ cursor: 'pointer', width: '15px', height: '15px', accentColor: '#2563eb' }}
+                      />
+                    </td>
                     <td style={{ padding: '12px 16px' }}>
                       <span
                         style={{
@@ -1675,8 +1822,8 @@ export default function CustomRules() {
                           fontWeight: 700,
                           padding: '3px 8px',
                           borderRadius: '4px',
-                          background: '#e0f2fe',
-                          color: '#0284c7',
+                          background: '#dbeafe',
+                          color: '#2563eb',
                           border: '1px solid #bae6fd',
                           fontSize: '12px',
                         }}
@@ -1692,7 +1839,7 @@ export default function CustomRules() {
                       {ex.site_domain === '*' ? (
                         <span style={{ padding: '2px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#475569', fontSize: '11.5px' }}>{lang === 'vi' ? 'Tất cả (*)' : 'All (*)'}</span>
                       ) : (
-                        <span style={{ color: '#0284c7' }}>{ex.site_domain}</span>
+                        <span style={{ color: '#2563eb' }}>{ex.site_domain}</span>
                       )}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
@@ -1701,7 +1848,7 @@ export default function CustomRules() {
                       </code>
                       {ex.target_param ? (
                         <div style={{ marginTop: '4px' }}>
-                          <span style={{ fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: '#e0f2fe', color: '#0284c7', fontWeight: 600 }}>
+                          <span style={{ fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: '#dbeafe', color: '#2563eb', fontWeight: 600 }}>
                             <i className="fa-solid fa-bullseye" style={{ marginRight: '4px' }}></i>{ex.target_param}
                           </span>
                         </div>
@@ -1712,7 +1859,7 @@ export default function CustomRules() {
                       )}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
-                      <code style={{ fontSize: '11px', color: ex.target_param ? '#059669' : '#0284c7', background: ex.target_param ? '#ecfdf5' : '#f0f9ff', padding: '4px 8px', borderRadius: '4px', display: 'block', maxWidth: '380px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <code style={{ fontSize: '11px', color: ex.target_param ? '#059669' : '#2563eb', background: ex.target_param ? '#ecfdf5' : '#f0f9ff', padding: '4px 8px', borderRadius: '4px', display: 'block', maxWidth: '380px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {ex.target_param
                           ? `SecRule REQUEST_URI "@beginsWith ${ex.target_path}" "...ctl:ruleRemoveTargetById=${ex.rule_id};${ex.target_param}"`
                           : `SecRule REQUEST_URI "@beginsWith ${ex.target_path}" "...ctl:ruleRemoveById=${ex.rule_id}"`}
@@ -1877,7 +2024,7 @@ export default function CustomRules() {
                       {rl.site_domain === '*' ? (
                         <span style={{ padding: '2px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#475569', fontSize: '11.5px' }}>{lang === 'vi' ? 'Tất cả (*)' : 'All (*)'}</span>
                       ) : (
-                        <span style={{ color: '#0284c7' }}>{rl.site_domain}</span>
+                        <span style={{ color: '#2563eb' }}>{rl.site_domain}</span>
                       )}
                     </td>
                     <td style={{ padding: '12px 16px' }}>
@@ -2597,7 +2744,7 @@ export default function CustomRules() {
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <i
-                        className={simResult.matched ? 'fa-solid fa-shield-virus' : 'fa-solid fa-shield-check'}
+                        className={simResult.matched ? 'fa-solid fa-shield-virus' : 'fa-solid fa-circle-check'}
                         style={{ color: simResult.matched ? '#f87171' : '#4ade80', fontSize: '15px' }}
                       />
                       <div>
@@ -2713,7 +2860,7 @@ export default function CustomRules() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <i className="fa-solid fa-shield-halved" style={{ color: '#0284c7', fontSize: '18px' }} />
+                <i className="fa-solid fa-shield-halved" style={{ color: '#2563eb', fontSize: '18px' }} />
                 <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
                   {lang === 'vi' ? 'Thêm Ngoại Lệ CRS (Rule Exclusion)' : 'Add CRS Rule Exclusion'}
                 </h3>
@@ -2815,7 +2962,7 @@ export default function CustomRules() {
               </div>
 
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', marginBottom: '4px' }}>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase', marginBottom: '4px' }}>
                   {lang === 'vi' ? 'Tham Số Cần Bỏ Qua (Target Parameter — Bỏ trống nếu muốn áp dụng toàn bộ URL)' : 'Target Parameter (Leave blank to apply to entire URL)'}
                 </label>
                 <input
@@ -2832,7 +2979,7 @@ export default function CustomRules() {
                     fontFamily: 'monospace',
                   }}
                 />
-                <div style={{ fontSize: '11px', color: '#0284c7', marginTop: '3px' }}>
+                <div style={{ fontSize: '11px', color: '#2563eb', marginTop: '3px' }}>
                   {lang === 'vi'
                     ? 'Chuẩn CRS: ctl:ruleRemoveTargetById giúp chỉ bỏ qua tham số chỉ định, bảo toàn an ninh cho các tham số khác.'
                     : 'CRS Best Practice: ctl:ruleRemoveTargetById suppresses false positives for target parameter only, preserving full inspection elsewhere.'}
@@ -2901,7 +3048,7 @@ export default function CustomRules() {
                   style={{
                     padding: '8px 20px',
                     borderRadius: '6px',
-                    background: '#0284c7',
+                    background: '#2563eb',
                     border: 'none',
                     color: '#fff',
                     fontSize: '13px',
@@ -3306,7 +3453,7 @@ export default function CustomRules() {
                         { name: 'REMOTE_ADDR', desc: lang === 'vi' ? 'Địa chỉ IP nguồn của client đang gửi request.' : 'Client remote IP address.' },
                       ].map((v, i) => (
                         <tr key={i} style={{ borderBottom: '1px solid #e2e8f0', background: i % 2 === 0 ? '#ffffff' : '#f8fafc' }}>
-                          <td style={{ padding: '8px 12px', fontWeight: 700, fontFamily: 'monospace', color: '#0284c7' }}>{v.name}</td>
+                          <td style={{ padding: '8px 12px', fontWeight: 700, fontFamily: 'monospace', color: '#2563eb' }}>{v.name}</td>
                           <td style={{ padding: '8px 12px' }}>{v.desc}</td>
                         </tr>
                       ))}
@@ -3390,8 +3537,8 @@ export default function CustomRules() {
                   </p>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
                     <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '14px', borderRadius: '8px' }}>
-                      <div style={{ fontSize: '13px', fontWeight: 800, color: '#0284c7', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ background: '#e0f2fe', padding: '2px 8px', borderRadius: '4px' }}>Phase 1</span>
+                      <div style={{ fontSize: '13px', fontWeight: 800, color: '#2563eb', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ background: '#dbeafe', padding: '2px 8px', borderRadius: '4px' }}>Phase 1</span>
                         <span>Request Headers</span>
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b', marginTop: '6px' }}>

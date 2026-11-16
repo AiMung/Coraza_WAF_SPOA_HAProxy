@@ -560,7 +560,55 @@ export default function InterceptionLogs({
   // Enterprise Feature 6: Active Rule Exclusions Quick Drawer
   const [showExclusionsDrawer, setShowExclusionsDrawer] = useState(false);
   const [activeExclusions, setActiveExclusions] = useState([]);
+  const [selectedDrawerExclusionIds, setSelectedDrawerExclusionIds] = useState([]);
   const [loadingExclusions, setLoadingExclusions] = useState(false);
+
+  // False-Positive Suppressor (Rule Exclusion Modal) State
+  const [exclusionModal, setExclusionModal] = useState(null);
+  const [exclusionSaving, setExclusionSaving] = useState(false);
+
+  // Quick Ban Dropdown state per row: { ip: string, open: boolean }
+  const [activeBanDropdown, setActiveBanDropdown] = useState(null);
+
+  // Multi-select Batch state
+  const [selectedLogIds, setSelectedLogIds] = useState(new Set());
+
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15); // 15, 30, 50, 100
+
+  const handleBulkDeleteDrawerExclusions = async () => {
+    if (selectedDrawerExclusionIds.length === 0) return;
+    const ok = await modal.confirm({
+      title: lang === 'vi' ? 'Xóa Hàng Loạt Ngoại Lệ CRS' : 'Bulk Delete Rule Exclusions',
+      message: lang === 'vi'
+        ? `Bạn có chắc muốn xóa vĩnh viễn ${selectedDrawerExclusionIds.length} ngoại lệ đã chọn? Coraza WAF sẽ khôi phục lại khả năng bảo vệ toàn diện cho các quy tắc này.`
+        : `Are you sure you want to delete ${selectedDrawerExclusionIds.length} selected CRS exclusions? Protection will be restored.`,
+      confirmText: lang === 'vi' ? `Xóa ${selectedDrawerExclusionIds.length} Ngoại Lệ` : `Delete ${selectedDrawerExclusionIds.length}`,
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    try {
+      await wafApi.bulkDeleteRuleExclusions(selectedDrawerExclusionIds);
+      setSelectedDrawerExclusionIds([]);
+      await loadActiveExclusions();
+      modal.alert({
+        title: lang === 'vi' ? 'Đã Xóa Hàng Loạt' : 'Bulk Delete Complete',
+        message: lang === 'vi'
+          ? `Đã gỡ bỏ thành công ${selectedDrawerExclusionIds.length} ngoại lệ quy tắc!`
+          : `Successfully removed ${selectedDrawerExclusionIds.length} exclusions!`,
+        variant: 'success',
+      });
+    } catch (err) {
+      modal.alert({
+        title: lang === 'vi' ? 'Lỗi Xóa Ngoại Lệ' : 'Delete Failed',
+        message: err.message || err,
+        variant: 'danger',
+      });
+    }
+  };
 
   const loadActiveExclusions = async () => {
     try {
@@ -578,6 +626,21 @@ export default function InterceptionLogs({
   useEffect(() => {
     loadActiveExclusions();
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (exclusionModal) setExclusionModal(null);
+        else if (selectedLogModal) setSelectedLogModal(null);
+        else if (showExclusionsDrawer) setShowExclusionsDrawer(false);
+        else if (showExecutiveReportModal) setShowExecutiveReportModal(false);
+        else if (attackerDossierIp) setAttackerDossierIp(null);
+        else if (activeBanDropdown) setActiveBanDropdown(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedLogModal, exclusionModal, showExclusionsDrawer, showExecutiveReportModal, attackerDossierIp, activeBanDropdown]);
 
   // Enterprise Feature 5: Deep Linking via ?incident=ID URL Param
   useEffect(() => {
@@ -599,7 +662,7 @@ export default function InterceptionLogs({
     const timeInfo = formatTimestamp(log.timestamp);
     const sev = getSeverity(log.attack_type, log.rule_id);
     const geo = getGeoInfo(log.client_ip, log);
-    const text = `🚨 [aaWAF Security Incident Report] #${log.id || log.txn_id}
+    const text = `🚨 [DLU WAF Security Incident Report] #${log.id || log.txn_id}
 - Thời gian (Timestamp): ${timeInfo.full} (${timeInfo.relative})
 - Kẻ tấn công (Attacker IP): ${log.client_ip} (${geo.flag} ${geo.country} · ${geo.city || 'Network'})
 - Website Mục Tiêu (Target Host): ${log.target_host || 'Default'} (${log.method || 'GET'} ${log.uri})
@@ -665,20 +728,6 @@ export default function InterceptionLogs({
       sampleLogs: attackerLogs.slice(0, 8),
     };
   }, [attackerDossierIp, logs]);
-
-  // False-Positive Suppressor (Rule Exclusion Modal) State
-  const [exclusionModal, setExclusionModal] = useState(null);
-  const [exclusionSaving, setExclusionSaving] = useState(false);
-
-  // Quick Ban Dropdown state per row: { ip: string, open: boolean }
-  const [activeBanDropdown, setActiveBanDropdown] = useState(null);
-
-  // Multi-select Batch state
-  const [selectedLogIds, setSelectedLogIds] = useState(new Set());
-
-  // Pagination states
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15); // 15, 30, 50, 100
 
   // Deduplicate and filter logs
   const filteredLogs = useMemo(() => {
@@ -1209,7 +1258,7 @@ export default function InterceptionLogs({
       <html>
       <head>
         <meta charset="utf-8" />
-        <title>Hồ Sơ Giám Sát Pháp Y An Ninh WAF - aaWAF Enterprise (${new Date().toISOString().slice(0, 10)})</title>
+        <title>Hồ Sơ Giám Sát Pháp Y An Ninh WAF - DLU WAF Enterprise (${new Date().toISOString().slice(0, 10)})</title>
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -1363,13 +1412,13 @@ export default function InterceptionLogs({
 
         <div class="report-header">
           <div class="title-area">
-            <h1>aaWAF ENTERPRISE · HỒ SƠ KIỂM TOÁN PHÁP Y AN NINH MẠNG</h1>
+            <h1>DLU WAF ENTERPRISE · HỒ SƠ KIỂM TOÁN PHÁP Y AN NINH MẠNG</h1>
             <div class="sub">Hệ Thống Tường Lửa Bảo Vệ 2 Tầng: HAProxy Reverse Proxy (L4) + Coraza SPOA WAF Engine (L7)</div>
           </div>
           <div style="text-align: right;">
             <span class="badge-gov">CHỨNG NHẬN NGHIỆM THU · GRADE A+</span>
             <div style="font-size: 11px; color: #64748b; margin-top: 6px;">Thời điểm xuất: <strong>${reportDate}</strong></div>
-            <div style="font-size: 10.5px; color: #94a3b8; font-family: monospace;">Hash: SHA256-AAWAF-${new Date().getTime().toString(16).toUpperCase()}</div>
+            <div style="font-size: 10.5px; color: #94a3b8; font-family: monospace;">Hash: SHA256-DLUWAF-${new Date().getTime().toString(16).toUpperCase()}</div>
           </div>
         </div>
 
@@ -1433,7 +1482,7 @@ export default function InterceptionLogs({
         <!-- Sign-off Block for Council & SOC Manager -->
         <div class="footer-section">
           <div>
-            <strong>${lang === 'vi' ? 'Đơn vị vận hành & kiểm định:' : 'Operating SOC Center:'}</strong> ${lang === 'vi' ? 'Trung tâm An ninh Mạng aaWAF SOC Enterprise' : 'aaWAF Enterprise Cybersecurity Operations Center'}<br/>
+            <strong>${lang === 'vi' ? 'Đơn vị vận hành & kiểm định:' : 'Operating SOC Center:'}</strong> ${lang === 'vi' ? 'Trung tâm An ninh Mạng DLU WAF SOC Enterprise' : 'DLU WAF Enterprise Cybersecurity Operations Center'}<br/>
             <strong>${lang === 'vi' ? 'Cơ chế bảo vệ:' : 'Defense Engine:'}</strong> HAProxy Stream Processing Offloading Engine (SPOE) + Coraza WAF v3 Engine<br/>
             <strong>${lang === 'vi' ? 'Tính toàn vẹn:' : 'Data Integrity:'}</strong> ${lang === 'vi' ? 'Dữ liệu được trích xuất trực tiếp từ cơ sở dữ liệu thời gian thực.' : 'Data extracted directly from active real-time security database.'}
           </div>
@@ -2479,7 +2528,7 @@ print(response.text[:500])`;
             { label: 'XSS', val: 'Cross-Site Scripting', icon: 'fa-bolt', color: '#f97316', bg: '#ffedd5' },
             { label: 'Geo-Fencing', val: 'Geo-Fencing', icon: 'fa-earth-americas', color: '#0284c7', bg: '#e0f2fe' },
             { label: 'Path Traversal', val: 'Path Traversal', icon: 'fa-folder-open', color: '#eab308', bg: '#fef9c3' },
-            { label: 'Scanner / Bot', val: 'Scanner', icon: 'fa-robot', color: '#8b5cf6', bg: '#f3e8ff' },
+            { label: 'Scanner / Bot', val: 'Scanner', icon: 'fa-robot', color: '#475569', bg: '#f1f5f9' },
             { label: 'Blacklist', val: 'Blacklist', icon: 'fa-ban', color: '#dc2626', bg: '#fee2e2' },
           ].map((chip) => {
             const isActive = typeFilter === chip.val;
@@ -2914,6 +2963,71 @@ print(response.text[:500])`;
                           <span style={{ fontSize: '11px', color: '#0f172a', fontWeight: 600 }}>
                             {log.attack_type || 'General Threat'}
                           </span>
+                          {/* AI WAF Anomaly Detector Badge */}
+                          {typeof log.ai_anomaly_score === 'number' && log.ai_anomaly_score > 0 && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                fontSize: '9px',
+                                fontWeight: 800,
+                                padding: '1px 5px',
+                                borderRadius: '4px',
+                                background: log.ai_anomaly_score >= 70 ? '#fef2f2' : '#f0fdf4',
+                                color: log.ai_anomaly_score >= 70 ? '#dc2626' : '#16a34a',
+                                border: log.ai_anomaly_score >= 70 ? '1px solid #fecaca' : '1px solid #bbf7d0',
+                                width: 'fit-content'
+                              }}
+                              title={`AI Anomaly Engine: ${log.ai_anomaly_score}/100 (${log.ai_verdict || 'Anomaly'})`}
+                            >
+                              <i className="fa-solid fa-microchip" style={{ fontSize: '8px' }}></i>
+                              AI {log.ai_anomaly_score}%
+                            </span>
+                          )}
+                          {/* TLS Fingerprint & Spoofed UA Badge */}
+                          {log.ja3_tool_name && log.ja3_tool_name !== 'Standard Browser/Client' && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                fontSize: '9px',
+                                fontWeight: 800,
+                                padding: '1px 5px',
+                                borderRadius: '4px',
+                                background: '#f5f3ff',
+                                color: '#6d28d9',
+                                border: '1px solid #ddd6fe',
+                                width: 'fit-content'
+                              }}
+                              title={`TLS JA3 Fingerprint: ${log.ja3_tool_name} [${log.ja3_fingerprint?.slice(0, 8)}...]`}
+                            >
+                              <i className="fa-solid fa-fingerprint" style={{ fontSize: '8px' }}></i>
+                              {log.ja3_tool_name}
+                            </span>
+                          )}
+                          {log.is_spoofed_ua && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                fontSize: '9px',
+                                fontWeight: 800,
+                                padding: '1px 5px',
+                                borderRadius: '4px',
+                                background: '#fef2f2',
+                                color: '#b91c1c',
+                                border: '1px solid #f87171',
+                                width: 'fit-content',
+                                animation: 'pulse 1.5s infinite'
+                              }}
+                              title="Cảnh báo: Kẻ tấn công giả mạo User-Agent Chrome nhưng dùng TLS stack của Scanner!"
+                            >
+                              🚨 Spoofed UA
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -2968,11 +3082,11 @@ print(response.text[:500])`;
                             fontSize: '11px',
                             fontFamily: 'var(--font-mono, monospace)',
                             fontWeight: 700,
-                            color: '#7e22ce',
-                            background: '#f3e8ff',
+                            color: '#334155',
+                            background: '#f1f5f9',
                             padding: '2px 6px',
                             borderRadius: '4px',
-                            border: '1px solid #d8b4fe',
+                            border: '1px solid #e2e8f0',
                           }}
                           title={log.rule_msg || `Rule #${log.rule_id}`}
                         >
@@ -5326,12 +5440,12 @@ print(response.text[:500])`;
             <div style={{ flex: 1, padding: '16px 20px', overflowY: 'auto' }}>
               {loadingExclusions ? (
                 <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
-                  <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '24px', color: '#0284c7' }}></i>
+                  <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '24px', color: '#2563eb' }}></i>
                   <div style={{ marginTop: '8px', fontSize: '12px' }}>{lang === 'vi' ? 'Đang tải danh sách ngoại lệ...' : 'Loading exclusions...'}</div>
                 </div>
               ) : activeExclusions.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
-                  <i className="fa-solid fa-shield-check" style={{ fontSize: '36px', color: '#10b981', display: 'block', marginBottom: '10px' }}></i>
+                  <i className="fa-solid fa-circle-check" style={{ fontSize: '36px', color: '#10b981', display: 'block', marginBottom: '10px' }}></i>
                   <div style={{ fontWeight: 700, fontSize: '14px', color: '#0f172a' }}>
                     {lang === 'vi' ? 'Chưa Có Ngoại Lệ Nào' : 'No Active Exclusions'}
                   </div>
@@ -5343,19 +5457,74 @@ print(response.text[:500])`;
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* Select All & Bulk Action Bar in Drawer */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+                      <input
+                        type="checkbox"
+                        checked={activeExclusions.length > 0 && selectedDrawerExclusionIds.length === activeExclusions.length}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedDrawerExclusionIds(activeExclusions.map((ex) => ex.id));
+                          } else {
+                            setSelectedDrawerExclusionIds([]);
+                          }
+                        }}
+                        style={{ cursor: 'pointer', accentColor: '#2563eb' }}
+                      />
+                      <span>{lang === 'vi' ? 'Chọn tất cả' : 'Select all'} ({activeExclusions.length})</span>
+                    </label>
+
+                    {selectedDrawerExclusionIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleBulkDeleteDrawerExclusions}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '4px',
+                          border: 'none',
+                          background: '#dc2626',
+                          color: '#fff',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <i className="fa-solid fa-trash-can" />
+                        <span>{lang === 'vi' ? `Xóa (${selectedDrawerExclusionIds.length})` : `Delete (${selectedDrawerExclusionIds.length})`}</span>
+                      </button>
+                    )}
+                  </div>
+
                   {activeExclusions.map((ex) => (
                     <div
                       key={ex.id}
                       style={{
-                        border: '1px solid #e2e8f0',
+                        border: selectedDrawerExclusionIds.includes(ex.id) ? '1px solid #93c5fd' : '1px solid #e2e8f0',
                         borderRadius: '8px',
                         padding: '12px 14px',
-                        background: '#ffffff',
+                        background: selectedDrawerExclusionIds.includes(ex.id) ? '#eff6ff' : '#ffffff',
                         boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+                        transition: 'all 0.15s ease',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <input
+                            type="checkbox"
+                            checked={selectedDrawerExclusionIds.includes(ex.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedDrawerExclusionIds((prev) => [...prev, ex.id]);
+                              } else {
+                                setSelectedDrawerExclusionIds((prev) => prev.filter((id) => id !== ex.id));
+                              }
+                            }}
+                            style={{ cursor: 'pointer', accentColor: '#2563eb' }}
+                          />
                           <span
                             style={{
                               background: '#eff6ff',
@@ -5388,15 +5557,21 @@ print(response.text[:500])`;
                         <button
                           type="button"
                           onClick={async () => {
-                            if (window.confirm(lang === 'vi' ? `Bạn có chắc muốn xóa ngoại lệ cho Rule #${ex.rule_id}?` : `Delete exclusion for Rule #${ex.rule_id}?`)) {
-                              await wafApi.deleteRuleExclusion(ex.id);
-                              await loadActiveExclusions();
-                              modal.showAlert({
-                                title: lang === 'vi' ? 'Đã Xóa Ngoại Lệ' : 'Exclusion Deleted',
-                                message: lang === 'vi' ? `Đã khôi phục bảo vệ toàn diện cho Rule #${ex.rule_id}!` : `Protection restored for Rule #${ex.rule_id}!`,
-                                variant: 'success',
-                              });
-                            }
+                            const ok = await modal.confirm({
+                              title: lang === 'vi' ? 'Xóa Ngoại Lệ CRS' : 'Delete Rule Exclusion',
+                              message: lang === 'vi' ? `Bạn có chắc muốn xóa ngoại lệ cho Rule #${ex.rule_id}?` : `Are you sure you want to delete exclusion for Rule #${ex.rule_id}?`,
+                              confirmText: lang === 'vi' ? 'Xóa Ngoại Lệ' : 'Delete',
+                              cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
+                              variant: 'danger',
+                            });
+                            if (!ok) return;
+                            await wafApi.deleteRuleExclusion(ex.id);
+                            await loadActiveExclusions();
+                            modal.alert({
+                              title: lang === 'vi' ? 'Đã Xóa Ngoại Lệ' : 'Exclusion Deleted',
+                              message: lang === 'vi' ? `Đã khôi phục bảo vệ toàn diện cho Rule #${ex.rule_id}!` : `Protection restored for Rule #${ex.rule_id}!`,
+                              variant: 'success',
+                            });
                           }}
                           style={{
                             background: 'none',

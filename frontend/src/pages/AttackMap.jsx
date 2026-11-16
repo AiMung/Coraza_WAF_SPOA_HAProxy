@@ -337,10 +337,10 @@ export default function AttackMap({
             <div style={{ padding: '12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>CẢNH BÁO TỨC THỜI</div>
               <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <i className="fa-brands fa-telegram" style={{ color: '#0284c7' }}></i>
+                <i className="fa-brands fa-telegram" style={{ color: '#2563eb' }}></i>
                 Telegram Bot + WS
               </div>
-              <div style={{ fontSize: '11px', color: '#0284c7', marginTop: '2px' }}>Phát thanh thời gian thực</div>
+              <div style={{ fontSize: '11px', color: '#2563eb', marginTop: '2px' }}>Phát thanh thời gian thực</div>
             </div>
           </div>
         </div>
@@ -512,7 +512,7 @@ export default function AttackMap({
                         }}
                         title={item.uri || ''}
                       >
-                        <span style={{ color: '#0284c7', fontWeight: 600 }}>URI:</span> {item.uri || '/'}
+                        <span style={{ color: '#2563eb', fontWeight: 600 }}>URI:</span> {item.uri || '/'}
                       </div>
                     </div>
                   );

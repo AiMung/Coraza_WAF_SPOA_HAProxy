@@ -109,7 +109,7 @@ func ProcessHAProxyLogLine(line string) bool {
 	case strings.Contains(blockedReason, "Scanner"):
 		attackType = "Vulnerability Scanner Block"
 		ruleID = 10002
-		ruleMsg = "Malicious Security Scanner User-Agent blocked by aaWAF Scanner Shield"
+		ruleMsg = "Malicious Security Scanner User-Agent blocked by DLU WAF Scanner Shield"
 	case strings.Contains(blockedReason, "CC") || status == 429:
 		attackType = "CC Flood / HTTP Flood"
 		ruleID = 10003
@@ -117,7 +117,7 @@ func ProcessHAProxyLogLine(line string) bool {
 	case strings.Contains(blockedReason, "Geo"):
 		attackType = "Geo-Fencing Policy Violation"
 		ruleID = 999990
-		ruleMsg = "Request blocked: Client country is restricted by aaWAF Geo-Fencing Policy"
+		ruleMsg = "Request blocked: Client country is restricted by DLU WAF Geo-Fencing Policy"
 	default:
 		attackType = "HAProxy Fast-Path Deny"
 		ruleID = 10000
@@ -202,7 +202,7 @@ func RecordDirectBlock(clientIP, method, uri, userAgent, attackType string, rule
 	_, err := database.DB.Exec(query,
 		txnID, clientIP, now, method, uri, userAgent,
 		attackType, ruleID, ruleMsg, "DENY", status,
-		fmt.Sprintf("Enforced by aaWAF Layer 1: %s", ruleMsg), targetHost,
+		fmt.Sprintf("Enforced by DLU WAF Layer 1: %s", ruleMsg), targetHost,
 	)
 	if err != nil {
 		return

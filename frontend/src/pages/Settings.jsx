@@ -1,7 +1,43 @@
 import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import { wafApi } from '../api/client';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useModal } from '../context/ModalContext';
+
+// Clean date-time formatter for Archive logs & audit files
+const formatArchiveDateTime = (rawStr) => {
+  if (!rawStr) return '—';
+  try {
+    let clean = String(rawStr).trim();
+    if (!clean.includes('T') && !clean.includes('Z') && !clean.includes('+')) {
+      clean = clean.replace(' ', 'T') + '+07:00';
+    }
+    const d = new Date(clean);
+    if (isNaN(d.getTime())) return rawStr;
+
+    const formatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    const parts = formatter.formatToParts(d);
+    const getPart = (type) => parts.find((p) => p.type === type)?.value || '';
+    return `${getPart('hour')}:${getPart('minute')}:${getPart('second')} · ${getPart('day')}/${getPart('month')}/${getPart('year')}`;
+  } catch {
+    return rawStr;
+  }
+};
+
+const formatSizeKB = (kb) => {
+  const num = parseFloat(kb);
+  if (isNaN(num)) return '0.00 KB';
+  return num.toFixed(2) + ' KB';
+};
 
 export default function Settings() {
   const { t, lang } = useLanguage();
@@ -38,6 +74,7 @@ export default function Settings() {
   const [archives, setArchives] = useState([]);
   const [archivesLoading, setArchivesLoading] = useState(false);
   const [archivingNow, setArchivingNow] = useState(false);
+  const [archiveSearch, setArchiveSearch] = useState('');
 
   // Diagnostics & Tests
   const [diagData, setDiagData] = useState(null);
@@ -51,6 +88,16 @@ export default function Settings() {
   const [passwordModal, setPasswordModal] = useState(false);
   const [passData, setPassData] = useState({ old_password: '', new_password: '', confirm_password: '' });
   const [passLoading, setPassLoading] = useState(false);
+
+  // 2FA TOTP (Google Authenticator) State
+  const [totpStatus, setTotpStatus] = useState({ enabled: false });
+  const [totpLoading, setTotpLoading] = useState(false);
+  const [totpModal, setTotpModal] = useState(false);
+  const [totpSetupData, setTotpSetupData] = useState(null);
+  const [totpQrImage, setTotpQrImage] = useState('');
+  const [totpVerifyCode, setTotpVerifyCode] = useState('');
+  const [totpSubmitting, setTotpSubmitting] = useState(false);
+  const [copiedSecret, setCopiedSecret] = useState(false);
 
   // SIEM State
   const [siemConfig, setSiemConfig] = useState({
@@ -72,7 +119,21 @@ export default function Settings() {
       setSiemLoading(true);
       const res = await wafApi.siemConfig();
       if (res && typeof res === 'object') {
-        setSiemConfig(res);
+        const host = res.server_host || res.host || '192.168.1.100';
+        const port = Number(res.server_port || res.port) || 514;
+        const proto = res.protocol || (res.server_type?.includes('tcp') ? 'tcp' : 'udp');
+        setSiemConfig({
+          ...res,
+          host: host,
+          server_host: host,
+          port: port,
+          server_port: port,
+          server_type: proto === 'tcp' ? 'syslog_tcp' : 'syslog_udp',
+          protocol: proto,
+          format: res.format || 'cef',
+          min_severity: res.min_severity || 'ALL',
+          enabled: Boolean(res.enabled),
+        });
       }
     } catch (e) {
       showToast('Lỗi tải cấu hình SIEM: ' + (e.message || e), 'err');
@@ -85,8 +146,8 @@ export default function Settings() {
     if (e) e.preventDefault();
     try {
       setSiemSaving(true);
-      const host = siemConfig.server_host || siemConfig.host || '192.168.1.100';
-      const port = Number(siemConfig.server_port || siemConfig.port) || 514;
+      const host = siemConfig.host || siemConfig.server_host || '192.168.1.100';
+      const port = Number(siemConfig.port || siemConfig.server_port) || 514;
       const proto = siemConfig.protocol || (siemConfig.server_type?.includes('tcp') ? 'tcp' : 'udp');
       await wafApi.saveSiemConfig({
         server_host: host,
@@ -96,6 +157,7 @@ export default function Settings() {
         min_severity: siemConfig.min_severity || 'HIGH',
         enabled: Boolean(siemConfig.enabled),
       });
+      setSiemConfig((prev) => ({ ...prev, server_host: host, host: host, server_port: port, port: port }));
       showToast('Đã lưu cấu hình SIEM / SOC Forwarder thành công');
     } catch (e) {
       showToast('Lỗi lưu cấu hình SIEM: ' + (e.message || e), 'err');
@@ -108,8 +170,8 @@ export default function Settings() {
     try {
       setSiemTesting(true);
       setSiemTestResult(null);
-      const host = siemConfig.server_host || siemConfig.host || '192.168.1.100';
-      const port = Number(siemConfig.server_port || siemConfig.port) || 514;
+      const host = siemConfig.host || siemConfig.server_host || '192.168.1.100';
+      const port = Number(siemConfig.port || siemConfig.server_port) || 514;
       const proto = siemConfig.protocol || (siemConfig.server_type?.includes('tcp') ? 'tcp' : 'udp');
       const res = await wafApi.testSiemConfig({
         server_host: host,
@@ -217,10 +279,12 @@ export default function Settings() {
       return;
     }
     const ok = await modal.confirm({
-      title: 'Xóa Người Dùng',
-      message: `Bạn có chắc chắn muốn xóa tài khoản "${u.username}" (${u.full_name})? Quyền truy cập của tài khoản này sẽ bị thu hồi ngay lập tức.`,
-      confirmText: 'Xóa Người Dùng',
-      cancelText: 'Hủy Bỏ',
+      title: lang === 'vi' ? 'Xóa Người Dùng' : 'Delete User Account',
+      message: lang === 'vi'
+        ? `Bạn có chắc chắn muốn xóa tài khoản "${u.username}" (${u.full_name})? Quyền truy cập của tài khoản này sẽ bị thu hồi ngay lập tức.`
+        : `Are you sure you want to delete account "${u.username}" (${u.full_name})? Access privileges will be revoked immediately.`,
+      confirmText: lang === 'vi' ? 'Xóa Người Dùng' : 'Delete User',
+      cancelText: lang === 'vi' ? 'Hủy Bỏ' : 'Cancel',
       variant: 'danger',
     });
     if (!ok) return;
@@ -409,7 +473,18 @@ export default function Settings() {
     fetchStorageStats();
     fetchArchives();
     fetchSiemConfig();
+    fetch2FAStatus();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'auth') {
+      fetch2FAStatus();
+    } else if (activeTab === 'rbac') {
+      fetchUsers();
+    } else if (activeTab === 'siem') {
+      fetchSiemConfig();
+    }
+  }, [activeTab]);
 
   const handleChange = (key, value) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -510,6 +585,104 @@ export default function Settings() {
     }
   };
 
+  // 2FA TOTP Handlers
+  const fetch2FAStatus = async () => {
+    try {
+      setTotpLoading(true);
+      const res = await wafApi.get2FAStatus();
+      if (res && typeof res.enabled === 'boolean') {
+        setTotpStatus(res);
+        setFormData((prev) => ({ ...prev, two_factor: res.enabled ? 'true' : 'false' }));
+      }
+    } catch (e) {
+      console.error('Lỗi lấy trạng thái 2FA:', e);
+    } finally {
+      setTotpLoading(false);
+    }
+  };
+
+  const handleOpen2FASetup = async () => {
+    try {
+      setTotpSubmitting(true);
+      const data = await wafApi.setup2FA();
+      if (data && data.secret) {
+        setTotpSetupData(data);
+        if (data.otpauth_url) {
+          const qrUrl = await QRCode.toDataURL(data.otpauth_url, {
+            width: 220,
+            margin: 2,
+            color: { dark: '#0f172a', light: '#ffffff' },
+          });
+          setTotpQrImage(qrUrl);
+        }
+        setTotpVerifyCode('');
+        setCopiedSecret(false);
+        setTotpModal(true);
+      } else {
+        showToast('Không thể tạo cấu hình 2FA từ máy chủ', 'err');
+      }
+    } catch (e) {
+      showToast('Lỗi thiết lập 2FA: ' + (e.message || e), 'err');
+    } finally {
+      setTotpSubmitting(false);
+    }
+  };
+
+  const handleCopySecret = () => {
+    if (totpSetupData?.secret) {
+      navigator.clipboard.writeText(totpSetupData.secret);
+      setCopiedSecret(true);
+      setTimeout(() => setCopiedSecret(false), 2500);
+      showToast('Đã sao chép khóa bí mật Base32 vào bộ nhớ tạm!');
+    }
+  };
+
+  const handleEnable2FA = async (e) => {
+    if (e) e.preventDefault();
+    const code = totpVerifyCode.trim();
+    if (!code || code.length !== 6 || !/^\d{6}$/.test(code)) {
+      showToast('Vui lòng nhập đúng 6 chữ số từ ứng dụng Google Authenticator', 'err');
+      return;
+    }
+    try {
+      setTotpSubmitting(true);
+      const res = await wafApi.enable2FA(totpSetupData.secret, code);
+      showToast(res.message || 'Kích hoạt xác thực 2 bước (Google Authenticator) thành công!');
+      setTotpStatus({ enabled: true });
+      setFormData((prev) => ({ ...prev, two_factor: 'true' }));
+      setTotpModal(false);
+      setTotpVerifyCode('');
+    } catch (e) {
+      showToast('Lỗi kích hoạt 2FA: ' + (e.message || e), 'err');
+    } finally {
+      setTotpSubmitting(false);
+    }
+  };
+
+  const handleDisable2FA = () => {
+    setConfirmModal({
+      isOpen: true,
+      title: 'Tắt Xác Thực 2 Bước (Google Authenticator)?',
+      message: 'Hệ thống sẽ không còn yêu cầu mã 6 số khi đăng nhập tài khoản quản trị. Việc này làm giảm mức độ bảo vệ tài khoản. Bạn có chắc chắn muốn tắt 2FA?',
+      confirmText: 'Vô Hiệu Hóa 2FA',
+      isDanger: true,
+      onConfirm: async () => {
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        try {
+          setTotpLoading(true);
+          const res = await wafApi.disable2FA();
+          showToast(res.message || 'Đã vô hiệu hóa xác thực 2 bước 2FA thành công.');
+          setTotpStatus({ enabled: false });
+          setFormData((prev) => ({ ...prev, two_factor: 'false' }));
+        } catch (e) {
+          showToast('Lỗi tắt 2FA: ' + (e.message || e), 'err');
+        } finally {
+          setTotpLoading(false);
+        }
+      },
+    });
+  };
+
   const authIPsCount = formData.authorized_ips
     ? formData.authorized_ips.split(',').map((s) => s.trim()).filter(Boolean).length
     : 0;
@@ -558,26 +731,27 @@ export default function Settings() {
           boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.3)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: '1 1 320px', minWidth: 0 }}>
           <div
             style={{
               width: '48px',
               height: '48px',
               borderRadius: '12px',
-              background: 'rgba(139, 92, 246, 0.2)',
-              border: '1px solid #a855f7',
+              background: 'rgba(16, 185, 129, 0.15)',
+              border: '1px solid #10b981',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '22px',
-              color: '#c084fc',
+              color: '#10b981',
+              flexShrink: 0,
             }}
           >
             <i className="fa-solid fa-sliders" />
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h2 style={{ fontSize: '19px', fontWeight: 800, margin: 0, color: '#f8fafc', letterSpacing: '-0.3px' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <h2 style={{ fontSize: '19px', fontWeight: 800, margin: 0, color: '#f8fafc', letterSpacing: '-0.3px', whiteSpace: 'nowrap' }}>
                 {lang === 'vi' ? 'Thiết Lập & Bảo Mật Quản Trị Hệ Thống' : 'System Administration & Security Hardening'}
               </h2>
               <span
@@ -592,6 +766,7 @@ export default function Settings() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
+                  flexShrink: 0,
                 }}
               >
                 <i className="fa-solid fa-circle fa-beat-fade" style={{ fontSize: '6px' }} />
@@ -607,11 +782,11 @@ export default function Settings() {
         </div>
 
         {/* Global Quick Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flexShrink: 0 }}>
           <button
             type="button"
             onClick={handleBackup}
-            title="Tải bản sao lưu cấu hình WAF (JSON)"
+            title={lang === 'vi' ? 'Tải bản sao lưu cấu hình WAF (JSON)' : 'Download WAF configuration backup (JSON)'}
             style={{
               height: '38px',
               padding: '0 16px',
@@ -625,15 +800,16 @@ export default function Settings() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
+              whiteSpace: 'nowrap',
               transition: 'background 0.15s ease',
             }}
           >
             <i className="fa-solid fa-download" style={{ color: '#94a3b8' }} />
-            <span>Sao Lưu JSON</span>
+            <span>{lang === 'vi' ? 'Sao Lưu JSON' : 'Export JSON'}</span>
           </button>
 
           <label
-            title="Khôi phục cấu hình từ tập tin JSON"
+            title={lang === 'vi' ? 'Khôi phục cấu hình từ tập tin JSON' : 'Restore settings from JSON file'}
             style={{
               height: '38px',
               padding: '0 16px',
@@ -647,11 +823,12 @@ export default function Settings() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
+              whiteSpace: 'nowrap',
               transition: 'background 0.15s ease',
             }}
           >
             <i className={`fa-solid ${restoring ? 'fa-spinner fa-spin' : 'fa-upload'}`} style={{ color: '#94a3b8' }} />
-            <span>{restoring ? 'Đang Nạp...' : 'Khôi Phục'}</span>
+            <span>{restoring ? (lang === 'vi' ? 'Đang Nạp...' : 'Restoring...') : (lang === 'vi' ? 'Khôi Phục' : 'Restore')}</span>
             <input type="file" accept=".json" onChange={handleRestoreFile} style={{ display: 'none' }} disabled={restoring} />
           </label>
 
@@ -672,11 +849,12 @@ export default function Settings() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '7px',
+              whiteSpace: 'nowrap',
               boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)',
             }}
           >
             <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />
-            <span>{saving ? 'Đang Lưu...' : 'Lưu Cấu Hình'}</span>
+            <span>{saving ? (lang === 'vi' ? 'Đang Lưu...' : 'Saving...') : (lang === 'vi' ? 'Lưu Cấu Hình' : 'Save Settings')}</span>
           </button>
         </div>
       </div>
@@ -692,44 +870,44 @@ export default function Settings() {
       >
         {/* Card 1 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: authIPsCount > 0 ? '#f0fdf4' : '#eff6ff', color: authIPsCount > 0 ? '#16a34a' : '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: authIPsCount > 0 ? '#f0fdf4' : '#eff6ff', color: authIPsCount > 0 ? '#16a34a' : '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
             <i className="fa-solid fa-shield-halved" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              IP QUẢN TRỊ
+              {lang === 'vi' ? 'IP QUẢN TRỊ' : 'ADMIN IP WHITELIST'}
             </div>
             <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-              {authIPsCount > 0 ? `${authIPsCount} IP Whitelist` : 'Tất Cả IP (Nội Bộ)'}
+              {authIPsCount > 0 ? (lang === 'vi' ? `${authIPsCount} IP Whitelist` : `${authIPsCount} Whitelisted IPs`) : (lang === 'vi' ? 'Tất Cả IP (Nội Bộ)' : 'All Internal IPs')}
             </div>
           </div>
         </div>
 
         {/* Card 2 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: formData.rate_limit_enabled === 'true' ? '#fee2e2' : '#f1f5f9', color: formData.rate_limit_enabled === 'true' ? '#dc2626' : '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#f8fafc', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px', border: '1px solid #e2e8f0' }}>
             <i className="fa-solid fa-gauge-high" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              RATE LIMIT ADMIN
+              {lang === 'vi' ? 'RATE LIMIT ADMIN' : 'ADMIN RATE LIMIT'}
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: formData.rate_limit_enabled === 'true' ? '#dc2626' : '#64748b', marginTop: '2px' }}>
-              {formData.rate_limit_enabled === 'true' ? `${formData.rate_limit_req_sec || 20} req/10s` : 'Đang Tắt'}
+            <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+              {formData.rate_limit_enabled === 'true' ? `${formData.rate_limit_req_sec || 20} req/10s` : (lang === 'vi' ? 'Đang Tắt' : 'Disabled')}
             </div>
           </div>
         </div>
 
         {/* Card 3 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px', border: '1px solid #dcfce7' }}>
             <i className="fa-solid fa-lock" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              LỐI VÀO BẢO MẬT
+              {lang === 'vi' ? 'LỐI VÀO BẢO MẬT' : 'SECURITY ENTRANCE'}
             </div>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#15803d', marginTop: '2px', fontFamily: 'monospace' }}>
+            <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '2px', fontFamily: 'monospace' }}>
               {formData.security_entrance || '/corazaWAF'}
             </div>
           </div>
@@ -737,15 +915,15 @@ export default function Settings() {
 
         {/* Card 4 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#f3e8ff', color: '#7e22ce', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px', border: '1px solid #dcfce7' }}>
             <i className="fa-solid fa-heart-pulse" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              HẠ TẦNG DỊCH VỤ
+              {lang === 'vi' ? 'HẠ TẦNG DỊCH VỤ' : 'INFRASTRUCTURE HEALTH'}
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>
-              100% Khỏe Mạnh <span style={{ fontSize: '11px', color: '#16a34a' }}>● UP</span>
+            <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+              {lang === 'vi' ? '100% Khỏe Mạnh' : '100% Operational'} <span style={{ fontSize: '11px', color: '#16a34a' }}>● UP</span>
             </div>
           </div>
         </div>
@@ -761,11 +939,11 @@ export default function Settings() {
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         }}
       >
-        {/* Sub-tab Navigation Matrix */}
+        {/* Sub-tab Navigation Matrix (Responsive Flex Grid - never wraps awkwardly) */}
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+            display: 'flex',
+            flexWrap: 'wrap',
             gap: '10px',
             paddingBottom: '16px',
             borderBottom: '1px solid #e2e8f0',
@@ -773,14 +951,14 @@ export default function Settings() {
           }}
         >
           {[
-            { id: 'access', label: 'Truy Cập & IP', subtitle: 'Phân quyền & Lối vào', icon: 'fa-shield-halved' },
-            { id: 'ratelimit', label: 'Tần Suất Admin', subtitle: 'Rate Limit & Burst', icon: 'fa-gauge-high' },
-            { id: 'auth', label: 'Mật Khẩu & 2FA', subtitle: 'Bảo mật tài khoản', icon: 'fa-lock' },
-            { id: 'diagnostics', label: 'Sức Khỏe Engine', subtitle: 'Trạng thái & Reload', icon: 'fa-heart-pulse' },
-            { id: 'storage', label: 'Vòng Đời Nhật Ký', subtitle: 'Lưu trữ & Tự dọn dẹp', icon: 'fa-hard-drive', onSelect: fetchStorageStats },
-            { id: 'users', label: 'Phân Quyền RBAC', subtitle: 'Quản lý tài khoản', icon: 'fa-users-gear', onSelect: fetchUsers },
-            { id: 'siem', label: 'SIEM Forwarder', subtitle: 'Syslog & RFC 5424', icon: 'fa-server', onSelect: fetchSiemConfig },
-            { id: 'audit', label: 'Nhật Ký Audit', subtitle: 'Truy vết ISO / SOC 2', icon: 'fa-clipboard-list', onSelect: fetchAuditLogs },
+            { id: 'access', label: t('set_tab_access'), subtitle: t('set_tab_access_sub'), icon: 'fa-shield-halved' },
+            { id: 'ratelimit', label: t('set_tab_ratelimit'), subtitle: t('set_tab_ratelimit_sub'), icon: 'fa-gauge-high' },
+            { id: 'auth', label: t('set_tab_auth'), subtitle: t('set_tab_auth_sub'), icon: 'fa-lock' },
+            { id: 'diagnostics', label: t('set_tab_health'), subtitle: t('set_tab_health_sub'), icon: 'fa-heart-pulse' },
+            { id: 'storage', label: t('set_tab_storage'), subtitle: t('set_tab_storage_sub'), icon: 'fa-hard-drive', onSelect: fetchStorageStats },
+            { id: 'users', label: t('set_tab_rbac'), subtitle: t('set_tab_rbac_sub'), icon: 'fa-users-gear', onSelect: fetchUsers },
+            { id: 'siem', label: t('set_tab_siem'), subtitle: t('set_tab_siem_sub'), icon: 'fa-server', onSelect: fetchSiemConfig },
+            { id: 'audit', label: t('set_tab_audit'), subtitle: t('set_tab_audit_sub'), icon: 'fa-clipboard-list', onSelect: fetchAuditLogs },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -792,12 +970,14 @@ export default function Settings() {
                   if (tab.onSelect) tab.onSelect();
                 }}
                 style={{
+                  flex: '1 1 calc(25% - 10px)',
+                  minWidth: '190px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '10px',
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  border: isActive ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                  border: isActive ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
                   background: isActive ? '#f0f9ff' : '#ffffff',
                   cursor: 'pointer',
                   transition: 'all 0.15s ease',
@@ -810,7 +990,7 @@ export default function Settings() {
                     width: '32px',
                     height: '32px',
                     borderRadius: '8px',
-                    background: isActive ? '#0284c7' : '#f1f5f9',
+                    background: isActive ? '#2563eb' : '#f1f5f9',
                     color: isActive ? '#ffffff' : '#64748b',
                     display: 'flex',
                     alignItems: 'center',
@@ -827,7 +1007,7 @@ export default function Settings() {
                     style={{
                       fontSize: '12.5px',
                       fontWeight: isActive ? 800 : 700,
-                      color: isActive ? '#0284c7' : '#1e293b',
+                      color: isActive ? '#2563eb' : '#1e293b',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -838,7 +1018,7 @@ export default function Settings() {
                   <div
                     style={{
                       fontSize: '11px',
-                      color: isActive ? '#0369a1' : '#94a3b8',
+                      color: isActive ? '#1d4ed8' : '#94a3b8',
                       fontWeight: 500,
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
@@ -860,7 +1040,7 @@ export default function Settings() {
             {/* Card 1: Admin IP Whitelist & Live Tester */}
             <div style={{ background: '#ffffff', borderRadius: '12px', padding: '20px 22px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#eff6ff', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px' }}>
                   <i className="fa-solid fa-network-wired" />
                 </div>
                 <div>
@@ -900,7 +1080,7 @@ export default function Settings() {
               {/* Quick Whitelist Tester Tool */}
               <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '14px 16px', border: '1px solid #e2e8f0' }}>
                 <div style={{ fontSize: '12px', fontWeight: 800, color: '#334155', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <i className="fa-solid fa-vial-circle-check" style={{ color: '#0284c7' }} />
+                  <i className="fa-solid fa-vial-circle-check" style={{ color: '#2563eb' }} />
                   <span>CÔNG CỤ KIỂM THỬ PHÂN QUYỀN IP TỨC THÌ (LIVE IP SIMULATOR)</span>
                 </div>
                 <form onSubmit={handleTestWhitelist} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -929,7 +1109,7 @@ export default function Settings() {
                       height: '36px',
                       borderRadius: '6px',
                       border: 'none',
-                      background: '#0284c7',
+                      background: '#2563eb',
                       color: '#ffffff',
                       fontSize: '12.5px',
                       fontWeight: 700,
@@ -1114,7 +1294,7 @@ export default function Settings() {
 
         {/* TAB 2: GIỚI HẠN TẦN SUẤT (RATE LIMITING) */}
         {activeTab === 'ratelimit' && (
-          <div style={{ maxWidth: '850px' }}>
+          <div style={{ width: '100%' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <div
                 style={{
@@ -1224,7 +1404,7 @@ export default function Settings() {
 
         {/* TAB 3: XÁC THỰC & MẬT KHẨU */}
         {activeTab === 'auth' && (
-          <div style={{ maxWidth: '850px' }}>
+          <div style={{ width: '100%' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <div
                 style={{
@@ -1255,33 +1435,210 @@ export default function Settings() {
                 </label>
               </div>
 
+              {/* GOOGLE AUTHENTICATOR (RFC 6238 TOTP) ENTERPRISE CARD */}
               <div
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '14px 18px',
-                  borderRadius: '10px',
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  background: '#ffffff',
+                  border: totpStatus.enabled ? '1.5px solid #86efac' : '1px solid #e2e8f0',
+                  boxShadow: totpStatus.enabled
+                    ? '0 4px 15px -3px rgba(16, 185, 129, 0.12)'
+                    : '0 2px 8px -2px rgba(0, 0, 0, 0.05)',
+                  overflow: 'hidden',
                 }}
               >
-                <div>
-                  <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b' }}>
-                    Xác Thực 2 Bước (2FA TOTP)
+                <div
+                  style={{
+                    padding: '16px 20px',
+                    background: totpStatus.enabled ? '#f0fdf4' : '#f8fafc',
+                    borderBottom: '1px solid #e2e8f0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <div
+                      style={{
+                        width: '42px',
+                        height: '42px',
+                        borderRadius: '10px',
+                        background: totpStatus.enabled ? '#dcfce7' : '#f1f5f9',
+                        color: totpStatus.enabled ? '#15803d' : '#475569',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '18px',
+                      }}
+                    >
+                      <i className="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
+                          Xác Thực 2 Bước (Google Authenticator 2FA)
+                        </span>
+                        {totpStatus.enabled ? (
+                          <span
+                            style={{
+                              background: '#dcfce7',
+                              color: '#15803d',
+                              border: '1px solid #86efac',
+                              padding: '2px 10px',
+                              borderRadius: '20px',
+                              fontSize: '11px',
+                              fontWeight: 800,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            <i className="fa-solid fa-circle-check"></i> 2FA ĐÃ KÍCH HOẠT
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              background: '#fef3c7',
+                              color: '#b45309',
+                              border: '1px solid #fde68a',
+                              padding: '2px 10px',
+                              borderRadius: '20px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            <i className="fa-solid fa-triangle-exclamation"></i> CHƯA KÍCH HOẠT
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
+                        Chuẩn RFC 6238 TOTP (Time-based One-Time Password) - Tương thích Google Authenticator, Microsoft Authenticator & Authy
+                      </div>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                    Yêu cầu mã 6 số từ Google Authenticator khi đăng nhập
+
+                  <div>
+                    {totpStatus.enabled ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <button
+                          type="button"
+                          onClick={handleOpen2FASetup}
+                          disabled={totpSubmitting || totpLoading}
+                          style={{
+                            padding: '7px 14px',
+                            borderRadius: '7px',
+                            border: '1px solid #cbd5e1',
+                            background: '#ffffff',
+                            color: '#0f172a',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                          }}
+                        >
+                          <i className="fa-solid fa-qrcode" style={{ color: '#6366f1' }}></i>
+                          <span>Đổi Thiết Bị / Quét Lại Mã QR</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDisable2FA}
+                          disabled={totpLoading}
+                          style={{
+                            padding: '7px 14px',
+                            borderRadius: '7px',
+                            border: '1px solid #fecaca',
+                            background: '#fef2f2',
+                            color: '#b91c1c',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                          }}
+                        >
+                          <i className="fa-solid fa-power-off"></i>
+                          <span>Vô Hiệu Hóa 2FA</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleOpen2FASetup}
+                        disabled={totpSubmitting || totpLoading}
+                        style={{
+                          padding: '9px 20px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)',
+                          color: '#ffffff',
+                          fontSize: '12.5px',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          boxShadow: '0 4px 12px rgba(79, 70, 229, 0.35)',
+                        }}
+                      >
+                        <i className="fa-solid fa-qrcode" style={{ fontSize: '14px' }}></i>
+                        <span>Thiết Lập 2FA / Google Authenticator</span>
+                      </button>
+                    )}
                   </div>
                 </div>
-                <label className="switch-green" style={{ margin: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={formData.two_factor === 'true'}
-                    onChange={(e) => handleChange('two_factor', e.target.checked ? 'true' : 'false')}
-                  />
-                  <span className="slider round"></span>
-                </label>
+
+                <div style={{ padding: '16px 20px' }}>
+                  <div style={{ fontSize: '12.5px', color: '#475569', lineHeight: 1.6 }}>
+                    {totpStatus.enabled ? (
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                        <i className="fa-solid fa-circle-check" style={{ color: '#16a34a', marginTop: '3px' }}></i>
+                        <div>
+                          <b>Tài khoản đã được bảo vệ tuyệt đối:</b> Mỗi lần đăng nhập vào DLU WAF, hệ thống sẽ yêu cầu mã xác thực 6 số ngẫu nhiên sinh ra từ ứng dụng Authenticator trên điện thoại của bạn. Kẻ gian dù biết mật khẩu cũng không thể truy cập nếu không có điện thoại vật lý.
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                        <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ fontWeight: 700, color: '#1e293b', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#e0e7ff', color: '#4338ca', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 800 }}>1</span>
+                            Mở ứng dụng di động
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
+                            Mở Google Authenticator trên iOS/Android và chọn <b>Quét mã QR</b>.
+                          </div>
+                        </div>
+
+                        <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ fontWeight: 700, color: '#1e293b', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#e0e7ff', color: '#4338ca', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 800 }}>2</span>
+                            Quét mã QR chuẩn RFC 6238
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
+                            Quét mã trên màn hình hoặc nhập thủ công chuỗi <b>Base32 Secret</b>.
+                          </div>
+                        </div>
+
+                        <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                          <div style={{ fontWeight: 700, color: '#1e293b', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#e0e7ff', color: '#4338ca', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 800 }}>3</span>
+                            Nhập 6 số kích hoạt
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
+                            Nhập 6 số đổi mỗi 30s để kiểm tra đồng bộ giờ và kích hoạt tức thì.
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div
@@ -1359,7 +1716,7 @@ export default function Settings() {
 
         {/* TAB 4: SỨC KHỎE & CỨU HỘ */}
         {activeTab === 'diagnostics' && (
-          <div style={{ maxWidth: '850px' }}>
+          <div style={{ width: '100%' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
               {/* Service Health Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
@@ -1401,11 +1758,11 @@ export default function Settings() {
               </div>
 
               {/* Engine Reload Button Card */}
-              <div style={{ padding: '16px', borderRadius: '10px', background: '#f0f9ff', border: '1px solid #bae6fd' }}>
-                <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0369a1', marginBottom: '4px' }}>
+              <div style={{ padding: '16px', borderRadius: '10px', background: '#f0f9ff', border: '1px solid #bfdbfe' }}>
+                <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1d4ed8', marginBottom: '4px' }}>
                   ⚡ Đồng Bộ & Tải Lại Nóng Toàn Bộ Engine WAF (SIGHUP)
                 </div>
-                <p style={{ fontSize: '12px', color: '#0284c7', margin: '0 0 12px 0', lineHeight: 1.5 }}>
+                <p style={{ fontSize: '12px', color: '#2563eb', margin: '0 0 12px 0', lineHeight: 1.5 }}>
                   Gửi tín hiệu nạp lại nóng HAProxy & Coraza WAF mà không làm gián đoạn bất kỳ kết nối mạng nào đang diễn ra (Zero Downtime).
                 </p>
                 <button
@@ -1416,7 +1773,7 @@ export default function Settings() {
                     padding: '8px 18px',
                     borderRadius: '6px',
                     border: 'none',
-                    background: '#0284c7',
+                    background: '#2563eb',
                     color: '#ffffff',
                     fontSize: '12.5px',
                     fontWeight: 700,
@@ -1494,7 +1851,7 @@ export default function Settings() {
                       Kiểm thử qua k6 & JMeter đo đạc độ trễ phân tán (L4/L7 Fast-Path vs Coraza SPOA CRS v4.9)
                     </p>
                   </div>
-                  <span style={{ fontSize: '11px', fontWeight: 700, background: '#e0f2fe', color: '#0369a1', padding: '3px 8px', borderRadius: '6px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, background: '#dbeafe', color: '#1d4ed8', padding: '3px 8px', borderRadius: '6px' }}>
                     Standard: 2 vCPU · 2GB RAM
                   </span>
                 </div>
@@ -1514,10 +1871,10 @@ export default function Settings() {
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
                       <span>🚀 Upstream Pass-Through (Clean / Whitelist Traffic)</span>
-                      <span style={{ color: '#0284c7', fontWeight: 700 }}>0.78 ms</span>
+                      <span style={{ color: '#2563eb', fontWeight: 700 }}>0.78 ms</span>
                     </div>
                     <div style={{ height: '8px', background: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
-                      <div style={{ width: '28%', height: '100%', background: '#0284c7', borderRadius: '4px' }}></div>
+                      <div style={{ width: '28%', height: '100%', background: '#2563eb', borderRadius: '4px' }}></div>
                     </div>
                   </div>
 
@@ -1548,7 +1905,7 @@ export default function Settings() {
                   </div>
                   <div style={{ textAlign: 'center', borderLeft: '1px solid #e2e8f0' }}>
                     <div style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 600 }}>SLA Availability</div>
-                    <div style={{ fontSize: '14px', fontWeight: 800, color: '#0284c7', marginTop: '2px' }}>99.99%</div>
+                    <div style={{ fontSize: '14px', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>99.99%</div>
                   </div>
                 </div>
               </div>
@@ -1596,15 +1953,15 @@ export default function Settings() {
 
               {/* KPI Cards Row */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-                <div style={{ padding: '14px 16px', borderRadius: '10px', background: '#f0f9ff', border: '1px solid #bae6fd' }}>
-                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ padding: '14px 16px', borderRadius: '10px', background: '#f0f9ff', border: '1px solid #bfdbfe' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <i className="fa-solid fa-database"></i>
                     <span>{t('set_storage_db_size')}</span>
                   </div>
                   <div style={{ fontSize: '20px', fontWeight: 800, color: '#0c4a6e' }}>
                     {storageStats?.db_size_mb !== undefined ? `${storageStats.db_size_mb} MB` : '...'}
                   </div>
-                  <div style={{ fontSize: '11px', color: '#0284c7', marginTop: '4px' }}>
+                  <div style={{ fontSize: '11px', color: '#2563eb', marginTop: '4px' }}>
                     Tệp SQLite waf.db & WAL log
                   </div>
                 </div>
@@ -1735,7 +2092,7 @@ export default function Settings() {
                 >
                   <div>
                     <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <i className="fa-solid fa-box-archive" style={{ color: '#0284c7' }}></i>
+                      <i className="fa-solid fa-box-archive" style={{ color: '#2563eb' }}></i>
                       <span>Kho Lưu Trữ Lạnh & Sao Lưu Ngoại Vi (Cold-Storage — Chuẩn 3-2-1)</span>
                     </div>
                     <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
@@ -1751,7 +2108,7 @@ export default function Settings() {
                       padding: '8px 18px',
                       borderRadius: '8px',
                       border: 'none',
-                      background: '#0284c7',
+                      background: '#2563eb',
                       color: '#ffffff',
                       fontSize: '13px',
                       fontWeight: 700,
@@ -1765,6 +2122,118 @@ export default function Settings() {
                     <i className={`fa-solid ${archivingNow ? 'fa-spinner fa-spin' : 'fa-file-zipper'}`}></i>
                     <span>{archivingNow ? 'Đang nén...' : '📦 Nén Sao Lưu Lạnh Ngay (.gz)'}</span>
                   </button>
+                </div>
+
+                {/* Cold Storage Search & Offsite Sync Banner */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                    background: '#ffffff',
+                    padding: '12px 16px',
+                    borderRadius: '8px',
+                    border: '1px solid #e2e8f0',
+                    marginBottom: '14px',
+                  }}
+                >
+                  <div style={{ position: 'relative', flex: '1', minWidth: '260px', maxWidth: '420px' }}>
+                    <i
+                      className="fa-solid fa-magnifying-glass"
+                      style={{
+                        position: 'absolute',
+                        left: '12px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: '#94a3b8',
+                        fontSize: '12.5px',
+                      }}
+                    ></i>
+                    <input
+                      type="text"
+                      placeholder="Tìm kiếm tệp nén theo tên, ID sự kiện, ngày tháng..."
+                      value={archiveSearch}
+                      onChange={(e) => setArchiveSearch(e.target.value)}
+                      style={{
+                        width: '100%',
+                        height: '36px',
+                        padding: '0 32px 0 34px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '12px',
+                        color: '#0f172a',
+                        outline: 'none',
+                      }}
+                    />
+                    {archiveSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setArchiveSearch('')}
+                        style={{
+                          position: 'absolute',
+                          right: '8px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#94a3b8',
+                          cursor: 'pointer',
+                          padding: '4px',
+                        }}
+                      >
+                        <i className="fa-solid fa-xmark"></i>
+                      </button>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        background: '#f0fdf4',
+                        color: '#166534',
+                        border: '1px solid #bbf7d0',
+                        padding: '5px 10px',
+                        borderRadius: '6px',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                      }}
+                      title="Quy tắc 3-2-1: 3 bản sao, 2 phương tiện lưu trữ, 1 bản ngoại vi ngoài máy chủ"
+                    >
+                      <i className="fa-solid fa-cloud-arrow-up" style={{ color: '#16a34a' }}></i>
+                      <span>Chuẩn 3-2-1 Ngoại Vi (Telegram/Cloud Sync Active)</span>
+                    </span>
+
+                    <span
+                      style={{
+                        background: '#eff6ff',
+                        color: '#1d4ed8',
+                        padding: '5px 10px',
+                        borderRadius: '6px',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        fontFamily: 'monospace',
+                      }}
+                    >
+                      {archives.filter((item) => {
+                        if (!archiveSearch.trim()) return true;
+                        const q = archiveSearch.toLowerCase();
+                        return (
+                          item.filename?.toLowerCase().includes(q) ||
+                          String(item.min_id).includes(q) ||
+                          String(item.max_id).includes(q) ||
+                          String(item.record_count).includes(q) ||
+                          item.created_at?.toLowerCase().includes(q) ||
+                          item.from_time?.toLowerCase().includes(q) ||
+                          item.to_time?.toLowerCase().includes(q)
+                        );
+                      }).length} / {archives.length} Tệp Nén
+                    </span>
+                  </div>
                 </div>
 
                 {/* Archives Table */}
@@ -1797,16 +2266,30 @@ export default function Settings() {
                         </tr>
                       </thead>
                       <tbody>
-                        {archives.map((item, idx) => (
+                        {archives
+                          .filter((item) => {
+                            if (!archiveSearch.trim()) return true;
+                            const q = archiveSearch.toLowerCase();
+                            return (
+                              item.filename?.toLowerCase().includes(q) ||
+                              String(item.min_id).includes(q) ||
+                              String(item.max_id).includes(q) ||
+                              String(item.record_count).includes(q) ||
+                              item.created_at?.toLowerCase().includes(q) ||
+                              item.from_time?.toLowerCase().includes(q) ||
+                              item.to_time?.toLowerCase().includes(q)
+                            );
+                          })
+                          .map((item, idx) => (
                           <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
                             <td style={{ padding: '10px 14px', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
-                              <i className="fa-solid fa-file-zipper" style={{ color: '#0284c7', marginRight: '8px' }}></i>
+                              <i className="fa-solid fa-file-zipper" style={{ color: '#2563eb', marginRight: '8px' }}></i>
                               {item.filename}
                             </td>
                             <td style={{ padding: '10px 14px' }}>
                               {item.min_id && item.max_id ? (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                                  <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 7px', borderRadius: '4px', fontWeight: 700, fontSize: '11.5px', fontFamily: 'monospace' }}>
+                                  <span style={{ background: '#dbeafe', color: '#1d4ed8', padding: '2px 7px', borderRadius: '4px', fontWeight: 700, fontSize: '11.5px', fontFamily: 'monospace' }}>
                                     #{item.min_id} ➔ #{item.max_id}
                                   </span>
                                   <span style={{ fontSize: '11px', color: '#64748b' }}>({item.record_count} sự kiện)</span>
@@ -1815,27 +2298,27 @@ export default function Settings() {
                                 <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Chưa bóc tách ID</span>
                               )}
                             </td>
-                            <td style={{ padding: '10px 14px', color: '#334155', fontSize: '12px' }}>
+                            <td style={{ padding: '10px 14px', whiteSpace: 'nowrap', color: '#334155', fontSize: '12px' }}>
                               {item.from_time && item.to_time ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#0284c7' }}>
-                                    <i className="fa-regular fa-clock" style={{ fontSize: '10.5px' }}></i>
-                                    <b>Từ:</b> {item.from_time}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#1d4ed8', fontFamily: 'monospace', fontWeight: 600 }}>
+                                    <i className="fa-regular fa-clock" style={{ fontSize: '11px', color: '#3b82f6' }}></i>
+                                    <span style={{ color: '#64748b', fontWeight: 700 }}>Từ:</span> {formatArchiveDateTime(item.from_time)}
                                   </span>
-                                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#475569' }}>
-                                    <i className="fa-solid fa-arrow-right" style={{ fontSize: '9.5px', color: '#94a3b8' }}></i>
-                                    <b>Đến:</b> {item.to_time}
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#0f172a', fontFamily: 'monospace', fontWeight: 600 }}>
+                                    <i className="fa-solid fa-arrow-right" style={{ fontSize: '10px', color: '#94a3b8' }}></i>
+                                    <span style={{ color: '#64748b', fontWeight: 700 }}>Đến:</span> {formatArchiveDateTime(item.to_time)}
                                   </span>
                                 </div>
                               ) : (
                                 <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Toàn dải thời gian</span>
                               )}
                             </td>
-                            <td style={{ padding: '10px 14px', color: '#15803d', fontWeight: 700 }}>
-                              {item.size_kb} KB
+                            <td style={{ padding: '10px 14px', color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                              {formatSizeKB(item.size_kb)}
                             </td>
-                            <td style={{ padding: '10px 14px', color: '#64748b', fontSize: '12px' }}>
-                              {item.created_at}
+                            <td style={{ padding: '10px 14px', color: '#475569', fontSize: '12px', whiteSpace: 'nowrap', fontFamily: 'monospace', fontWeight: 600 }}>
+                              {formatArchiveDateTime(item.created_at)}
                             </td>
                             <td style={{ padding: '10px 14px', textAlign: 'right' }}>
                               <div style={{ display: 'inline-flex', gap: '6px' }}>
@@ -1857,7 +2340,7 @@ export default function Settings() {
                                   }}
                                   title="Xem chi tiết các mốc log bên trong file"
                                 >
-                                  <i className="fa-solid fa-circle-info" style={{ color: '#0284c7' }}></i> Chi Tiết
+                                  <i className="fa-solid fa-circle-info" style={{ color: '#2563eb' }}></i> Chi Tiết
                                 </button>
                                 <a
                                   href={wafApi.downloadArchiveUrl(item.filename)}
@@ -1869,9 +2352,9 @@ export default function Settings() {
                                     gap: '5px',
                                     padding: '5px 10px',
                                     borderRadius: '6px',
-                                    border: '1px solid #bae6fd',
+                                    border: '1px solid #bfdbfe',
                                     background: '#f0f9ff',
-                                    color: '#0284c7',
+                                    color: '#2563eb',
                                     textDecoration: 'none',
                                     fontWeight: 700,
                                     fontSize: '11.5px',
@@ -1899,7 +2382,7 @@ export default function Settings() {
                     padding: '9px 22px',
                     borderRadius: '8px',
                     border: 'none',
-                    background: '#0284c7',
+                    background: '#2563eb',
                     color: '#ffffff',
                     fontWeight: 700,
                     fontSize: '13px',
@@ -1971,7 +2454,7 @@ export default function Settings() {
             <div style={{ padding: '20px 24px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
               <div>
                 <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <i className="fa-solid fa-users-gear" style={{ color: '#7e22ce' }}></i>
+                  <i className="fa-solid fa-users-gear" style={{ color: '#0f172a' }}></i>
                   <span>Quản Trị Người Dùng & Phân Quyền Đa Cấp (Granular RBAC)</span>
                 </div>
                 <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '4px' }}>
@@ -1986,7 +2469,7 @@ export default function Settings() {
                   padding: '8px 18px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #7e22ce 0%, #6b21a8 100%)',
+                  background: '#0f172a',
                   color: '#ffffff',
                   fontSize: '13px',
                   fontWeight: 700,
@@ -1994,7 +2477,7 @@ export default function Settings() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
-                  boxShadow: '0 2px 6px rgba(126, 34, 206, 0.3)',
+                  boxShadow: '0 2px 4px rgba(15, 23, 42, 0.15)',
                 }}
               >
                 <i className="fa-solid fa-user-plus"></i>
@@ -2006,8 +2489,8 @@ export default function Settings() {
             <div style={{ padding: '24px' }}>
               {/* Role Explanations Banner */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', marginBottom: '20px' }}>
-                <div style={{ padding: '12px 14px', borderRadius: '8px', background: 'rgba(168, 85, 247, 0.08)', border: '1px solid rgba(168, 85, 247, 0.25)' }}>
-                  <div style={{ fontWeight: 800, fontSize: '13px', color: '#7e22ce', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ padding: '12px 14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+                  <div style={{ fontWeight: 800, fontSize: '13px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     👑 Super Admin
                   </div>
                   <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
@@ -2016,7 +2499,7 @@ export default function Settings() {
                 </div>
 
                 <div style={{ padding: '12px 14px', borderRadius: '8px', background: 'rgba(2, 132, 199, 0.08)', border: '1px solid rgba(2, 132, 199, 0.25)' }}>
-                  <div style={{ fontWeight: 800, fontSize: '13px', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ fontWeight: 800, fontSize: '13px', color: '#1d4ed8', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     🛡️ SecOps Analyst
                   </div>
                   <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
@@ -2052,9 +2535,9 @@ export default function Settings() {
                     {users.map((u) => {
                       const r = u.role?.toLowerCase() || 'secops';
                       const badgeStyle = r === 'superadmin'
-                        ? { bg: 'rgba(168, 85, 247, 0.15)', text: '#7e22ce', border: 'rgba(168, 85, 247, 0.3)', label: '👑 Super Admin' }
+                        ? { bg: '#f1f5f9', text: '#0f172a', border: '#cbd5e1', label: '👑 Super Admin' }
                         : r === 'secops'
-                        ? { bg: 'rgba(2, 132, 199, 0.15)', text: '#0369a1', border: 'rgba(2, 132, 199, 0.3)', label: '🛡️ SecOps' }
+                        ? { bg: 'rgba(2, 132, 199, 0.15)', text: '#1d4ed8', border: 'rgba(2, 132, 199, 0.3)', label: '🛡️ SecOps' }
                         : { bg: 'rgba(16, 185, 129, 0.15)', text: '#15803d', border: 'rgba(16, 185, 129, 0.3)', label: '📋 Auditor' };
 
                       return (
@@ -2171,40 +2654,45 @@ export default function Settings() {
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 flexWrap: 'wrap',
-                gap: '12px',
+                gap: '14px',
               }}
             >
-              <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <i className="fa-solid fa-server" style={{ color: '#0284c7' }} />
-                  Đẩy Nhật Ký Ra SIEM / SOC Doanh Nghiệp (External SIEM Forwarder)
+              <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <i className="fa-solid fa-server" style={{ color: '#2563eb' }} />
+                  <span>{lang === 'vi' ? 'Đẩy Nhật Ký Ra SIEM / SOC Doanh Nghiệp' : 'External SIEM / SOC Forwarder'}</span>
                 </h3>
-                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
-                  Tự động chuyển tiếp sự cố WAF theo thời gian thực tới Splunk, Elasticsearch, Graylog, IBM QRadar, Wazuh qua Goroutine Non-blocking Queue.
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px', lineHeight: 1.5 }}>
+                  {lang === 'vi'
+                    ? 'Tự động chuyển tiếp sự cố WAF theo thời gian thực tới Splunk, Elasticsearch, Graylog, IBM QRadar, Wazuh qua Goroutine Non-blocking Queue.'
+                    : 'Stream live WAF security incidents to Splunk, Elasticsearch, Graylog, IBM QRadar, and Wazuh via non-blocking goroutines.'}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flexShrink: 0 }}>
                 <button
                   type="button"
                   onClick={handleTestSiem}
                   disabled={siemTesting || !siemConfig.host}
                   style={{
-                    padding: '8px 16px',
-                    borderRadius: '7px',
+                    padding: '9px 18px',
+                    borderRadius: '8px',
                     border: '1px solid #cbd5e1',
                     background: '#ffffff',
                     color: '#334155',
                     fontSize: '13px',
                     fontWeight: 600,
-                    cursor: 'pointer',
+                    cursor: (siemTesting || !siemConfig.host) ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px',
+                    gap: '7px',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  <i className={`fa-solid ${siemTesting ? 'fa-spinner fa-spin' : 'fa-network-wired'}`} style={{ color: '#0284c7' }} />
-                  <span>{siemTesting ? 'Đang kiểm tra...' : 'Thử Kết Nối SIEM'}</span>
+                  <i className={`fa-solid ${siemTesting ? 'fa-spinner fa-spin' : 'fa-network-wired'}`} style={{ color: '#2563eb' }} />
+                  <span>{siemTesting ? (lang === 'vi' ? 'Đang kiểm tra...' : 'Testing...') : (lang === 'vi' ? 'Thử Kết Nối SIEM' : 'Test SIEM Connection')}</span>
                 </button>
 
                 <button
@@ -2212,22 +2700,24 @@ export default function Settings() {
                   onClick={handleSaveSiem}
                   disabled={siemSaving}
                   style={{
-                    padding: '8px 20px',
-                    borderRadius: '7px',
+                    padding: '9px 20px',
+                    borderRadius: '8px',
                     border: 'none',
-                    background: '#0284c7',
+                    background: '#2563eb',
                     color: '#ffffff',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: siemSaving ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
+                    gap: '7px',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 2px 6px rgba(2, 132, 199, 0.35)',
+                    transition: 'all 0.15s ease',
                   }}
                 >
                   <i className={`fa-solid ${siemSaving ? 'fa-spinner fa-spin' : 'fa-check'}`} />
-                  <span>{siemSaving ? 'Đang lưu...' : 'Lưu Cấu Hình SIEM'}</span>
+                  <span>{siemSaving ? (lang === 'vi' ? 'Đang lưu...' : 'Saving...') : (lang === 'vi' ? 'Lưu Cấu Hình SIEM' : 'Save SIEM Settings')}</span>
                 </button>
               </div>
             </div>
@@ -2261,7 +2751,7 @@ export default function Settings() {
                   padding: '16px 20px',
                   borderRadius: '10px',
                   background: siemConfig.enabled ? '#f0f9ff' : '#f8fafc',
-                  border: siemConfig.enabled ? '1px solid #bae6fd' : '1px solid #e2e8f0',
+                  border: siemConfig.enabled ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
                   marginBottom: '24px',
                   display: 'flex',
                   alignItems: 'center',
@@ -2291,7 +2781,7 @@ export default function Settings() {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      backgroundColor: siemConfig.enabled ? '#0284c7' : '#cbd5e1',
+                      backgroundColor: siemConfig.enabled ? '#2563eb' : '#cbd5e1',
                       borderRadius: '26px',
                       transition: '0.2s',
                     }}
@@ -2313,126 +2803,156 @@ export default function Settings() {
                 </label>
               </div>
 
-              {/* Form Config Fields */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px', marginBottom: '20px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Giao Thức Máy Chủ (Protocol)
-                  </label>
-                  <select
-                    value={siemConfig.server_type}
-                    onChange={(e) => setSiemConfig({ ...siemConfig, server_type: e.target.value })}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600 }}
-                  >
-                    <option value="syslog_udp">UDP Syslog (Khuyên dùng cho hiệu năng cao)</option>
-                    <option value="syslog_tcp">TCP Syslog (Đảm bảo độ tin cậy kết nối)</option>
-                  </select>
+              {/* Form Config Fields - Professional 2-Column Responsive Layout */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '18px', marginBottom: '22px' }}>
+                {/* Column 1: Network Connection Settings */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', background: '#f8fafc', padding: '18px 20px', borderRadius: '10px', border: '1px solid #e2e8f0', minWidth: 0 }}>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <i className="fa-solid fa-network-wired" />
+                    <span>1. Cấu Hình Kênh Kết Nối (Transport Protocol)</span>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                      Giao Thức Máy Chủ (Protocol)
+                    </label>
+                    <select
+                      value={siemConfig.server_type}
+                      onChange={(e) => setSiemConfig({ ...siemConfig, server_type: e.target.value })}
+                      style={{ width: '100%', maxWidth: '100%', padding: '10px 14px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600, color: '#0f172a', textOverflow: 'ellipsis' }}
+                    >
+                      <option value="syslog_udp">UDP Syslog (Tốc độ cao, không nghẽn luồng - Khuyên dùng)</option>
+                      <option value="syslog_tcp">TCP Syslog (Độ tin cậy cao, có bắt tay gói tin)</option>
+                    </select>
+                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                      UDP giúp WAF đẩy log tức thì qua Goroutine mà không làm chậm thời gian phản hồi người dùng.
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                        Địa Chỉ Máy Chủ SIEM (Host / IP)
+                      </label>
+                      <input
+                        type="text"
+                        value={siemConfig.host || siemConfig.server_host || ''}
+                        onChange={(e) => setSiemConfig({ ...siemConfig, host: e.target.value, server_host: e.target.value })}
+                        placeholder="10.10.37.105 hoặc siem.dlu.local"
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontFamily: 'monospace', fontWeight: 600 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                        Cổng (Port)
+                      </label>
+                      <input
+                        type="number"
+                        value={siemConfig.port || siemConfig.server_port || 514}
+                        onChange={(e) => setSiemConfig({ ...siemConfig, port: Number(e.target.value), server_port: Number(e.target.value) })}
+                        placeholder="514"
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', fontWeight: 700, textAlign: 'center' }}
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Địa Chỉ Máy Chủ SIEM (Host / IP)
-                  </label>
-                  <input
-                    type="text"
-                    value={siemConfig.host}
-                    onChange={(e) => setSiemConfig({ ...siemConfig, host: e.target.value })}
-                    placeholder="192.168.1.100 hoặc siem.corporate.local"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', fontFamily: 'monospace' }}
-                  />
-                </div>
+                {/* Column 2: Event Format & Filtering Rules */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', background: '#f8fafc', padding: '18px 20px', borderRadius: '10px', border: '1px solid #e2e8f0', minWidth: 0 }}>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <i className="fa-solid fa-sliders" />
+                    <span>2. Tiêu Chuẩn Hóa & Bộ Lọc Ngưỡng (Format & Thresholds)</span>
+                  </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Cổng Dịch Vụ (Port)
-                  </label>
-                  <input
-                    type="number"
-                    value={siemConfig.port}
-                    onChange={(e) => setSiemConfig({ ...siemConfig, port: Number(e.target.value) })}
-                    placeholder="514"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', fontWeight: 700 }}
-                  />
-                </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                      Định Dạng Dữ Liệu (Event Format)
+                    </label>
+                    <select
+                      value={siemConfig.format}
+                      onChange={(e) => setSiemConfig({ ...siemConfig, format: e.target.value })}
+                      style={{ width: '100%', maxWidth: '100%', padding: '10px 14px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600, color: '#0f172a', textOverflow: 'ellipsis' }}
+                    >
+                      <option value="cef">CEF (Common Event Format - Splunk / IBM QRadar / ArcSight)</option>
+                      <option value="json_rfc5424">JSON RFC 5424 (Elasticsearch ELK / Graylog / Wazuh)</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Định Dạng Dữ Liệu (Format)
-                  </label>
-                  <select
-                    value={siemConfig.format}
-                    onChange={(e) => setSiemConfig({ ...siemConfig, format: e.target.value })}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600 }}
-                  >
-                    <option value="cef">CEF (Common Event Format - Splunk / ArcSight / QRadar)</option>
-                    <option value="json_rfc5424">JSON RFC 5424 (Elasticsearch / Graylog / Wazuh)</option>
-                  </select>
-                </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                        Ngưỡng Tối Thiểu (Severity)
+                      </label>
+                      <select
+                        value={siemConfig.min_severity}
+                        onChange={(e) => setSiemConfig({ ...siemConfig, min_severity: e.target.value })}
+                        style={{ width: '100%', maxWidth: '100%', padding: '10px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600, textOverflow: 'ellipsis', overflow: 'hidden' }}
+                      >
+                        <option value="ALL">ALL (Tất cả vi phạm)</option>
+                        <option value="MEDIUM">MEDIUM (Mức Trung bình trở lên)</option>
+                        <option value="HIGH">HIGH (Mức Cao trở lên)</option>
+                        <option value="CRITICAL">CRITICAL (Chỉ sự cố tối nghiêm trọng)</option>
+                      </select>
+                    </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Mức Độ Cảnh Báo Tối Thiểu (Min Severity)
-                  </label>
-                  <select
-                    value={siemConfig.min_severity}
-                    onChange={(e) => setSiemConfig({ ...siemConfig, min_severity: e.target.value })}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600 }}
-                  >
-                    <option value="ALL">ALL (Đẩy toàn bộ sự cố bao gồm Info/Low)</option>
-                    <option value="MEDIUM">MEDIUM (Chỉ đẩy từ Medium trở lên)</option>
-                    <option value="HIGH">HIGH (Chỉ đẩy High & Critical)</option>
-                    <option value="CRITICAL">CRITICAL (Chỉ sự cố tối nghiêm trọng)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Syslog Facility
-                  </label>
-                  <select
-                    value={siemConfig.facility}
-                    onChange={(e) => setSiemConfig({ ...siemConfig, facility: Number(e.target.value) })}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600 }}
-                  >
-                    <option value={16}>local0 (Facility 16 - Chuẩn thiết bị an ninh)</option>
-                    <option value={17}>local1 (Facility 17)</option>
-                    <option value={18}>local2 (Facility 18)</option>
-                    <option value={1}>user (Facility 1)</option>
-                  </select>
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                        Syslog Facility
+                      </label>
+                      <select
+                        value={siemConfig.facility}
+                        onChange={(e) => setSiemConfig({ ...siemConfig, facility: Number(e.target.value) })}
+                        style={{ width: '100%', maxWidth: '100%', padding: '10px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', background: '#ffffff', fontWeight: 600, textOverflow: 'ellipsis', overflow: 'hidden' }}
+                      >
+                        <option value={16}>local0 (Facility 16 - Thiết bị an ninh)</option>
+                        <option value={17}>local1 (Facility 17)</option>
+                        <option value={18}>local2 (Facility 18)</option>
+                        <option value={1}>user (Facility 1)</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Sample Format Preview */}
+              {/* Sample Format Preview with syntax highlight style */}
               <div
                 style={{
-                  background: '#0f172a',
+                  background: '#090d16',
                   borderRadius: '10px',
                   padding: '16px 20px',
-                  border: '1px solid #334155',
+                  border: '1px solid #1e293b',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)',
                 }}
               >
-                <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700, marginBottom: '8px', textTransform: 'uppercase' }}>
-                  Mẫu gói tin sẽ được chuyển tiếp tới SIEM ({siemConfig.format.toUpperCase()}):
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <div style={{ fontSize: '11.5px', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    <i className="fa-solid fa-terminal" style={{ color: '#38bdf8', marginRight: '6px' }} />
+                    Mẫu gói tin sẽ được chuyển tiếp tới SIEM ({siemConfig.format.toUpperCase()}):
+                  </div>
+                  <span style={{ fontSize: '11px', color: '#64748b' }}>RFC 5424 Header + Payload</span>
                 </div>
-                <pre style={{ margin: 0, fontSize: '12px', color: '#38bdf8', fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-                  {siemConfig.format === 'cef'
-                    ? `CEF:0|Coraza|aaWAF Enterprise|2.0|941100|XSS Detection Rule|7|src=192.168.1.50 dst=${window.location.hostname || '192.168.246.100'} request=/admin/editor?q=%3Cscript%3E msg=XSS Attack Detected cs1=prevention cs1Label=WAFMode`
-                    : JSON.stringify(
-                        {
-                          timestamp: '2026-10-12T07:00:00Z',
-                          waf_engine: 'Coraza-SPOA',
-                          event_type: 'threat_blocked',
-                          rule_id: 941100,
-                          severity: 'CRITICAL',
-                          client_ip: '192.168.1.50',
-                          uri: '/admin/editor?q=<script>',
-                          method: 'POST',
-                          action: 'block',
-                        },
-                        null,
-                        2
-                      )}
-                </pre>
+                <div style={{ overflowX: 'auto', paddingBottom: '4px' }}>
+                  <pre style={{ margin: 0, fontSize: '12px', color: '#38bdf8', fontFamily: "'JetBrains Mono', monospace", lineHeight: 1.5, whiteSpace: 'pre' }}>
+                    {siemConfig.format === 'cef'
+                      ? `CEF:0|DLU WAF|Enterprise WAF|2.0|941100|XSS Detection Rule|7|src=10.10.38.179 dst=${window.location.hostname || '10.10.36.234'} request=/demo/xss.php?q=%3Cscript%3E msg=XSS Attack Detected cs1=prevention cs1Label=WAFMode`
+                      : JSON.stringify(
+                          {
+                            timestamp: '2026-10-26T07:00:00Z',
+                            waf_engine: 'Coraza-SPOA',
+                            event_type: 'threat_blocked',
+                            rule_id: 941100,
+                            severity: 'CRITICAL',
+                            client_ip: '10.10.38.179',
+                            uri: '/demo/xss.php?q=<script>',
+                            method: 'GET',
+                            action: 'DENY',
+                            site: 'DLU WAF Gateway',
+                          },
+                          null,
+                          2
+                        )}
+                  </pre>
+                </div>
               </div>
             </div>
           </div>
@@ -2464,7 +2984,7 @@ export default function Settings() {
             >
               <div>
                 <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <i className="fa-solid fa-clipboard-list" style={{ color: '#0284c7' }} />
+                  <i className="fa-solid fa-clipboard-list" style={{ color: '#2563eb' }} />
                   Nhật Ký Thao Tác Quản Trị Viên (Admin Audit Trail)
                 </h3>
                 <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
@@ -2475,7 +2995,7 @@ export default function Settings() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <a
                   href={wafApi.exportAuditLogsUrl('csv')}
-                  download="aawaf_audit_trail.csv"
+                  download="dlu_waf_audit_trail.csv"
                   style={{
                     padding: '7px 14px',
                     borderRadius: '7px',
@@ -2497,7 +3017,7 @@ export default function Settings() {
 
                 <a
                   href={wafApi.exportAuditLogsUrl('json')}
-                  download="aawaf_audit_trail.json"
+                  download="dlu_waf_audit_trail.json"
                   style={{
                     padding: '7px 14px',
                     borderRadius: '7px',
@@ -2513,7 +3033,7 @@ export default function Settings() {
                     textDecoration: 'none',
                   }}
                 >
-                  <i className="fa-solid fa-file-code" style={{ color: '#0284c7' }}></i>
+                  <i className="fa-solid fa-file-code" style={{ color: '#2563eb' }}></i>
                   <span>Xuất JSON</span>
                 </a>
 
@@ -2524,7 +3044,7 @@ export default function Settings() {
                     padding: '7px 14px',
                     borderRadius: '7px',
                     border: 'none',
-                    background: '#0284c7',
+                    background: '#2563eb',
                     color: '#ffffff',
                     fontSize: '12px',
                     fontWeight: 700,
@@ -2552,9 +3072,9 @@ export default function Settings() {
                   <div style={{ fontSize: '11px', color: '#166534', fontWeight: 600 }}>THAO TÁC HÔM NAY</div>
                   <div style={{ fontSize: '18px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>{auditStats?.actions_today || 0}</div>
                 </div>
-                <div style={{ border: '1px solid #bae6fd', borderRadius: '8px', padding: '12px', background: '#f0f9ff' }}>
-                  <div style={{ fontSize: '11px', color: '#0369a1', fontWeight: 600 }}>QUẢN TRỊ VIÊN THỰC HIỆN</div>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: '#0284c7', marginTop: '2px' }}>{auditStats?.unique_actors || 0} Người</div>
+                <div style={{ border: '1px solid #bfdbfe', borderRadius: '8px', padding: '12px', background: '#f0f9ff' }}>
+                  <div style={{ fontSize: '11px', color: '#1d4ed8', fontWeight: 600 }}>QUẢN TRỊ VIÊN THỰC HIỆN</div>
+                  <div style={{ fontSize: '18px', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>{auditStats?.unique_actors || 0} Người</div>
                 </div>
               </div>
 
@@ -2654,7 +3174,7 @@ export default function Settings() {
                                 padding: '2px 6px',
                                 borderRadius: '4px',
                                 background: item.role === 'superadmin' ? '#fef2f2' : item.role === 'secops' ? '#f0f9ff' : '#f8fafc',
-                                color: item.role === 'superadmin' ? '#dc2626' : item.role === 'secops' ? '#0284c7' : '#475569',
+                                color: item.role === 'superadmin' ? '#dc2626' : item.role === 'secops' ? '#2563eb' : '#475569',
                                 fontWeight: 800,
                               }}
                             >
@@ -2669,8 +3189,8 @@ export default function Settings() {
                                 fontSize: '11px',
                                 fontWeight: 700,
                                 fontFamily: 'monospace',
-                                background: item.action?.includes('DELETE') ? '#fee2e2' : item.action?.includes('CREATE') || item.action?.includes('ADD') ? '#dcfce7' : item.action === 'LOGIN' ? '#e0f2fe' : '#f1f5f9',
-                                color: item.action?.includes('DELETE') ? '#dc2626' : item.action?.includes('CREATE') || item.action?.includes('ADD') ? '#15803d' : item.action === 'LOGIN' ? '#0284c7' : '#475569',
+                                background: item.action?.includes('DELETE') ? '#fee2e2' : item.action?.includes('CREATE') || item.action?.includes('ADD') ? '#dcfce7' : item.action === 'LOGIN' ? '#dbeafe' : '#f1f5f9',
+                                color: item.action?.includes('DELETE') ? '#dc2626' : item.action?.includes('CREATE') || item.action?.includes('ADD') ? '#15803d' : item.action === 'LOGIN' ? '#2563eb' : '#475569',
                               }}
                             >
                               {item.action}
@@ -2820,7 +3340,7 @@ export default function Settings() {
                 <button
                   type="submit"
                   disabled={userSaving}
-                  style={{ padding: '8px 20px', borderRadius: '7px', border: 'none', background: '#7e22ce', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                  style={{ padding: '8px 20px', borderRadius: '7px', border: 'none', background: '#0f172a', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
                 >
                   {userSaving ? 'Đang lưu...' : 'Lưu Tài Khoản'}
                 </button>
@@ -2933,6 +3453,234 @@ export default function Settings() {
         </div>
       )}
 
+      {/* 2FA SETUP MODAL (QR CODE RFC 6238) */}
+      {totpModal && totpSetupData && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            animation: 'fadeIn 0.15s ease-out',
+          }}
+          onClick={() => !totpSubmitting && setTotpModal(false)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '520px',
+              padding: '26px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              border: '1px solid #e2e8f0',
+              position: 'relative',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '12px',
+                    background: '#e0e7ff',
+                    color: '#4f46e5',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '20px',
+                  }}
+                >
+                  <i className="fa-solid fa-qrcode"></i>
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>
+                    Thiết Lập 2FA / Google Authenticator
+                  </h3>
+                  <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+                    Chuẩn RFC 6238 TOTP (Time-based One-Time Password)
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !totpSubmitting && setTotpModal(false)}
+                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '18px' }}
+              >
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            {/* Stepper info */}
+            <div style={{ background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '16px', marginBottom: '20px', textAlign: 'center' }}>
+              <div style={{ fontSize: '12.5px', color: '#475569', marginBottom: '12px' }}>
+                <b>Bước 1:</b> Mở ứng dụng <b>Google Authenticator</b> trên điện thoại &rarr; Chọn <b>Quét mã QR</b>:
+              </div>
+
+              {/* QR Image Box */}
+              <div
+                style={{
+                  display: 'inline-flex',
+                  padding: '12px',
+                  background: '#ffffff',
+                  borderRadius: '12px',
+                  border: '1.5px solid #cbd5e1',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.06)',
+                  marginBottom: '12px',
+                }}
+              >
+                {totpQrImage ? (
+                  <img src={totpQrImage} alt="2FA QR Code" style={{ width: '190px', height: '190px', display: 'block' }} />
+                ) : (
+                  <div style={{ width: '190px', height: '190px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+                    <i className="fa-solid fa-spinner fa-spin fa-2x"></i>
+                  </div>
+                )}
+              </div>
+
+              {/* Base32 Secret */}
+              <div>
+                <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Khóa Bí Mật Base32 (Nếu camera không quét được)
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    background: '#ffffff',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                  }}
+                >
+                  <code style={{ fontFamily: 'monospace', fontWeight: 800, color: '#4f46e5', fontSize: '13.5px', letterSpacing: '1.5px' }}>
+                    {totpSetupData.secret}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopySecret}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      background: copiedSecret ? '#dcfce7' : '#f8fafc',
+                      color: copiedSecret ? '#15803d' : '#334155',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <i className={copiedSecret ? 'fa-solid fa-check' : 'fa-regular fa-copy'}></i>
+                    <span>{copiedSecret ? 'Đã Chép' : 'Sao Chép'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Step 2 Form */}
+            <form onSubmit={handleEnable2FA}>
+              <div style={{ marginBottom: '18px' }}>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
+                  Bước 2: Nhập mã xác nhận 6 số từ ứng dụng trên điện thoại:
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    autoFocus
+                    placeholder="000 000"
+                    value={totpVerifyCode}
+                    onChange={(e) => setTotpVerifyCode(e.target.value.replace(/\D/g, ''))}
+                    style={{
+                      width: '100%',
+                      height: '46px',
+                      textAlign: 'center',
+                      fontSize: '22px',
+                      fontWeight: 800,
+                      letterSpacing: '10px',
+                      color: '#0f172a',
+                      borderRadius: '10px',
+                      border: '2px solid #818cf8',
+                      outline: 'none',
+                      background: '#f8fafc',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px', textAlign: 'center' }}>
+                  💡 Mã này đổi mới mỗi 30 giây. Đảm bảo đồng hồ trên điện thoại của bạn đang chạy đúng giờ.
+                </div>
+              </div>
+
+              {/* Action buttons */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => !totpSubmitting && setTotpModal(false)}
+                  disabled={totpSubmitting}
+                  style={{
+                    padding: '9px 18px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#475569',
+                    fontWeight: 600,
+                    fontSize: '13px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Hủy Bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={totpSubmitting || totpVerifyCode.length !== 6}
+                  style={{
+                    padding: '9px 24px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: totpVerifyCode.length === 6 ? '#10b981' : '#94a3b8',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '13px',
+                    cursor: totpVerifyCode.length === 6 ? 'pointer' : 'not-allowed',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    boxShadow: totpVerifyCode.length === 6 ? '0 4px 12px rgba(16, 185, 129, 0.35)' : 'none',
+                  }}
+                >
+                  {totpSubmitting ? (
+                    <>
+                      <i className="fa-solid fa-spinner fa-spin"></i>
+                      <span>Đang Kích Hoạt...</span>
+                    </>
+                  ) : (
+                    <>
+                      <i className="fa-solid fa-check"></i>
+                      <span>Kích Hoạt 2FA Ngay</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Enterprise Custom Confirmation Modal (Thay thế triệt để window.confirm) */}
       {confirmModal.isOpen && (
         <div
@@ -2983,7 +3731,7 @@ export default function Settings() {
                   {confirmModal.title}
                 </h3>
                 <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>
-                  aaWAF Zero-Loss Safety Protocol
+                  DLU WAF Zero-Loss Safety Protocol
                 </span>
               </div>
             </div>
@@ -3027,7 +3775,7 @@ export default function Settings() {
                   padding: '9px 20px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: confirmModal.isDanger ? '#dc2626' : '#0284c7',
+                  background: confirmModal.isDanger ? '#dc2626' : '#2563eb',
                   color: '#ffffff',
                   fontWeight: 700,
                   fontSize: '13px',
@@ -3079,8 +3827,8 @@ export default function Settings() {
                     width: '42px',
                     height: '42px',
                     borderRadius: '10px',
-                    background: '#e0f2fe',
-                    color: '#0284c7',
+                    background: '#dbeafe',
+                    color: '#2563eb',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -3120,7 +3868,7 @@ export default function Settings() {
                   <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Dải Sự Kiện (Log ID)</div>
                   <div style={{ marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {archiveDetailModal.item.min_id && archiveDetailModal.item.max_id ? (
-                      <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '3px 8px', borderRadius: '6px', fontWeight: 800, fontSize: '12px', fontFamily: 'monospace' }}>
+                      <span style={{ background: '#dbeafe', color: '#1d4ed8', padding: '3px 8px', borderRadius: '6px', fontWeight: 800, fontSize: '12px', fontFamily: 'monospace' }}>
                         #{archiveDetailModal.item.min_id} ➔ #{archiveDetailModal.item.max_id}
                       </span>
                     ) : (
@@ -3139,12 +3887,12 @@ export default function Settings() {
 
               <div>
                 <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Khung Thời Gian Chặn (Log Timestamp)</div>
-                <div style={{ marginTop: '4px', background: '#ffffff', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', color: '#334155' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#0284c7' }}>
-                    <i className="fa-regular fa-clock"></i> <b>Bắt đầu từ:</b> {archiveDetailModal.item.from_time || 'N/A'}
+                <div style={{ marginTop: '4px', background: '#ffffff', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', color: '#334155' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#1d4ed8', fontFamily: 'monospace', fontWeight: 600 }}>
+                    <i className="fa-regular fa-clock" style={{ color: '#3b82f6' }}></i> <b>Bắt đầu từ:</b> {formatArchiveDateTime(archiveDetailModal.item.from_time)}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#475569', marginTop: '4px' }}>
-                    <i className="fa-solid fa-flag-checkered"></i> <b>Kết thúc lúc:</b> {archiveDetailModal.item.to_time || 'N/A'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#0f172a', marginTop: '6px', fontFamily: 'monospace', fontWeight: 600 }}>
+                    <i className="fa-solid fa-flag-checkered" style={{ color: '#16a34a' }}></i> <b>Kết thúc lúc:</b> {formatArchiveDateTime(archiveDetailModal.item.to_time)}
                   </div>
                 </div>
               </div>
@@ -3152,15 +3900,15 @@ export default function Settings() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Kích Thước Nén</div>
-                  <div style={{ marginTop: '2px', fontWeight: 800, color: '#0284c7', fontSize: '13px' }}>
-                    {archiveDetailModal.item.size_kb} KB <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>(Nén ~95%)</span>
+                  <div style={{ marginTop: '2px', fontWeight: 800, color: '#2563eb', fontSize: '13px' }}>
+                    {formatSizeKB(archiveDetailModal.item.size_kb)} <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>(Nén ~95%)</span>
                   </div>
                 </div>
 
                 <div>
                   <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Thời Điểm Tạo Tệp</div>
-                  <div style={{ marginTop: '2px', color: '#475569', fontSize: '12px' }}>
-                    {archiveDetailModal.item.created_at}
+                  <div style={{ marginTop: '2px', color: '#475569', fontSize: '12px', fontFamily: 'monospace', fontWeight: 600 }}>
+                    {formatArchiveDateTime(archiveDetailModal.item.created_at)}
                   </div>
                 </div>
               </div>
@@ -3194,7 +3942,7 @@ export default function Settings() {
                   padding: '9px 20px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: '#0284c7',
+                  background: '#2563eb',
                   color: '#ffffff',
                   fontWeight: 700,
                   fontSize: '13px',

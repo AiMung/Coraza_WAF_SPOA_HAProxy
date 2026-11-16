@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { wafApi } from '../api/client';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
+  const { t, lang } = useLanguage();
   // Active Tab: 'telegram' | 'email' | 'webhook'
   const [activeTab, setActiveTab] = useState('telegram');
 
@@ -237,7 +239,13 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
     }
     setSendingReport(true);
     try {
-      const res = await wafApi.sendReportEmail(recipient.trim());
+      const res = await wafApi.sendReportEmail({
+        recipient: recipient.trim(),
+        smtp_host: smtpHost.trim(),
+        smtp_port: Number(smtpPort) || 587,
+        sender_email: senderEmail.trim(),
+        app_password: appPassword.trim(),
+      });
       showToast(true, res.message || 'Đã gửi Báo cáo Kiểm toán An ninh WAF về Gmail thành công!');
     } catch (err) {
       showToast(false, `Lỗi gửi báo cáo: ${err.message || err}`);
@@ -347,27 +355,28 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
           boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.3)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: '260px', flex: 1 }}>
           <div
             style={{
               width: '48px',
               height: '48px',
               borderRadius: '12px',
-              background: 'rgba(139, 92, 246, 0.2)',
-              border: '1px solid #a855f7',
+              background: 'rgba(16, 185, 129, 0.15)',
+              border: '1px solid #10b981',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '22px',
-              color: '#c084fc',
+              color: '#10b981',
+              flexShrink: 0,
             }}
           >
             <i className="fa-solid fa-bullhorn" />
           </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <h2 style={{ fontSize: '19px', fontWeight: 800, margin: 0, color: '#f8fafc', letterSpacing: '-0.3px' }}>
-                Trung Tâm Điều Phối Cảnh Báo An Ninh (SOC Alert Dispatcher)
+                {t('tg_banner_title')}
               </h2>
               <span
                 style={{
@@ -384,11 +393,11 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 }}
               >
                 <i className={`fa-solid fa-circle ${enabled ? 'fa-beat-fade' : ''}`} style={{ fontSize: '6px' }} />
-                {enabled ? 'CHẾ ĐỘ TỨC THÌ (REAL-TIME)' : 'ĐANG TẮT'}
+                {enabled ? t('tg_mode_realtime') : t('tg_mode_disabled')}
               </span>
             </div>
             <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#cbd5e1' }}>
-              Cảnh báo tấn công nguy hiểm trong &lt; 0.5 giây qua Telegram Bot, báo cáo tuần qua Gmail và Webhook SOC (Discord / Slack)
+              {t('tg_banner_desc')}
             </p>
           </div>
         </div>
@@ -416,7 +425,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
             }}
           >
             <i className={`fa-solid ${testing ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`} style={{ color: '#38bdf8' }} />
-            <span>{testing ? 'Đang gửi...' : 'Gửi Thử Nghiệm'}</span>
+            <span>{testing ? (lang === 'vi' ? 'Đang gửi...' : 'Sending...') : t('tg_btn_test')}</span>
           </button>
 
           <button
@@ -432,7 +441,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               fontSize: '13px',
               fontWeight: 700,
               border: 'none',
-              cursor: 'pointer',
+              cursor: (saving || savingEmail || savingWebhook) ? 'not-allowed' : 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '7px',
@@ -440,7 +449,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
             }}
           >
             <i className={`fa-solid ${(saving || savingEmail || savingWebhook) ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />
-            <span>{(saving || savingEmail || savingWebhook) ? 'Đang lưu...' : 'Lưu Kênh Cảnh Báo'}</span>
+            <span>{(saving || savingEmail || savingWebhook) ? (lang === 'vi' ? 'Đang lưu...' : 'Saving...') : t('tg_btn_save')}</span>
           </button>
         </div>
       </div>
@@ -456,60 +465,60 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
       >
         {/* KPI 1 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: enabled ? '#e0f2fe' : '#f1f5f9', color: enabled ? '#0284c7' : '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: enabled ? '#f0fdf4' : '#f8fafc', color: enabled ? '#16a34a' : '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', border: enabled ? '1px solid #dcfce7' : '1px solid #e2e8f0' }}>
             <i className="fa-brands fa-telegram" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              KÊNH TELEGRAM SOC
+              {t('tg_kpi_telegram')}
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: enabled ? '#0284c7' : '#64748b', marginTop: '2px' }}>
-              {enabled ? 'Đang Kích Hoạt' : 'Chưa Kích Hoạt'}
+            <div style={{ fontSize: '15px', fontWeight: 800, color: enabled ? '#15803d' : '#64748b', marginTop: '2px' }}>
+              {enabled ? (lang === 'vi' ? 'Đang Kích Hoạt' : 'Active') : (lang === 'vi' ? 'Chưa Kích Hoạt' : 'Disabled')}
             </div>
           </div>
         </div>
 
         {/* KPI 2 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#f8fafc', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', border: '1px solid #e2e8f0' }}>
             <i className="fa-solid fa-users" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              KÊNH NHẬN TIN
+              {t('tg_kpi_channels')}
             </div>
             <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-              {targetList.length} <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}>kênh/nhóm</span>
+              {targetList.length} <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}>{lang === 'vi' ? 'kênh/nhóm' : 'targets'}</span>
             </div>
           </div>
         </div>
 
         {/* KPI 3 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: emailEnabled ? '#f3e8ff' : '#f1f5f9', color: emailEnabled ? '#7e22ce' : '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: emailEnabled ? '#f0fdf4' : '#f8fafc', color: emailEnabled ? '#16a34a' : '#94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', border: emailEnabled ? '1px solid #dcfce7' : '1px solid #e2e8f0' }}>
             <i className="fa-solid fa-envelope" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              GMAIL BÁO CÁO SOC
+              {t('tg_kpi_email')}
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: emailEnabled ? '#7e22ce' : '#64748b', marginTop: '2px' }}>
-              {emailEnabled ? 'Đã Cấu Hình' : 'Đang Tắt'}
+            <div style={{ fontSize: '15px', fontWeight: 800, color: emailEnabled ? '#15803d' : '#64748b', marginTop: '2px' }}>
+              {emailEnabled ? (lang === 'vi' ? 'Đã Cấu Hình' : 'Configured') : (lang === 'vi' ? 'Đang Tắt' : 'Disabled')}
             </div>
           </div>
         </div>
 
         {/* KPI 4 */}
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px' }}>
+          <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', border: '1px solid #dcfce7' }}>
             <i className="fa-solid fa-cloud-arrow-up" />
           </div>
           <div>
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              LƯU TRỮ OFFSITE 3-2-1
+              {t('tg_kpi_backup')}
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>
-              .json.gz Telegram <span style={{ fontSize: '11px', color: '#16a34a' }}>● Sẵn sàng</span>
+            <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+              .json.gz Telegram <span style={{ fontSize: '11px', color: '#16a34a' }}>● {lang === 'vi' ? 'Sẵn sàng' : 'Ready'}</span>
             </div>
           </div>
         </div>
@@ -559,7 +568,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               }}
             >
               <i className="fa-brands fa-telegram" style={{ color: activeTab === 'telegram' ? '#0284c7' : '#94a3b8' }} />
-              <span>Kênh Telegram Bot (Khuyên Dùng)</span>
+              <span>{t('tg_tab_telegram')}</span>
               <span
                 style={{
                   fontSize: '10.5px',
@@ -570,7 +579,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   fontWeight: 800,
                 }}
               >
-                {enabled ? 'Bật' : 'Tắt'}
+                {enabled ? (lang === 'vi' ? 'Bật' : 'ON') : (lang === 'vi' ? 'Tắt' : 'OFF')}
               </span>
             </button>
 
@@ -594,7 +603,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               }}
             >
               <i className="fa-solid fa-envelope" style={{ color: activeTab === 'email' ? '#db2777' : '#94a3b8' }} />
-              <span>Gmail Báo Cáo Định Kỳ</span>
+              <span>{t('tg_tab_email')}</span>
               <span
                 style={{
                   fontSize: '10.5px',
@@ -605,7 +614,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   fontWeight: 800,
                 }}
               >
-                {emailEnabled ? 'Bật' : 'Tắt'}
+                {emailEnabled ? (lang === 'vi' ? 'Bật' : 'ON') : (lang === 'vi' ? 'Tắt' : 'OFF')}
               </span>
             </button>
 
@@ -629,7 +638,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               }}
             >
               <i className="fa-solid fa-tower-broadcast" style={{ color: activeTab === 'webhook' ? '#4f46e5' : '#94a3b8' }} />
-              <span>Webhook SOC (Discord & Slack)</span>
+              <span>{t('tg_tab_webhooks')}</span>
               <span
                 style={{
                   fontSize: '10.5px',
@@ -640,25 +649,25 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   fontWeight: 800,
                 }}
               >
-                {(discordEnabled || slackEnabled) ? `${(discordEnabled ? 1 : 0) + (slackEnabled ? 1 : 0)} Bật` : 'Tắt'}
+                {(discordEnabled || slackEnabled) ? `${(discordEnabled ? 1 : 0) + (slackEnabled ? 1 : 0)} ${lang === 'vi' ? 'Bật' : 'ON'}` : (lang === 'vi' ? 'Tắt' : 'OFF')}
               </span>
             </button>
           </div>
 
           <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
             {activeTab === 'telegram' ? (
-              <span>⚡ Cảnh báo tức thời qua Telegram Bot API (Độ trễ &lt; 0.5s)</span>
+              <span>⚡ {lang === 'vi' ? 'Cảnh báo tức thời qua Telegram Bot API (Độ trễ < 0.5s)' : 'Sub-second real-time threat dispatch via Telegram Bot API (< 0.5s)'}</span>
             ) : activeTab === 'email' ? (
-              <span>📧 Báo cáo an ninh tuần/tháng qua Gmail TLS bảo mật</span>
+              <span>📧 {lang === 'vi' ? 'Báo cáo an ninh tuần/tháng qua Gmail TLS bảo mật' : 'Scheduled security audit digests via TLS encrypted Gmail'}</span>
             ) : (
-              <span>🌐 Đẩy sự kiện tấn công tới Discord Embed & Slack Block Kit</span>
+              <span>🌐 {lang === 'vi' ? 'Đẩy sự kiện tấn công tới Discord Embed & Slack Block Kit' : 'Stream security incident webhooks to Discord and Slack'}</span>
             )}
           </div>
         </div>
 
         {/* TAB 1: TELEGRAM BOT - 3-STEP INTUITIVE WIZARD */}
         {activeTab === 'telegram' && (
-          <form onSubmit={handleSaveTelegram} style={{ maxWidth: '920px' }}>
+          <form onSubmit={handleSaveTelegram} style={{ width: '100%' }}>
             {/* Master Switch on Top */}
             <div
               style={{
@@ -674,10 +683,12 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
             >
               <div>
                 <div style={{ fontSize: '14.5px', fontWeight: 800, color: enabled ? '#15803d' : '#1e293b' }}>
-                  KÍCH HOẠT HỆ THỐNG CẢNH BÁO TELEGRAM
+                  {lang === 'vi' ? 'KÍCH HOẠT HỆ THỐNG CẢNH BÁO TELEGRAM' : 'ENABLE TELEGRAM ALERT DISPATCHER'}
                 </div>
                 <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
-                  Tự động gửi thông báo khi Coraza phát hiện tấn công L7 (SQLi/XSS/RCE/CC) hoặc khi IP bị cấm vào Blacklist.
+                  {lang === 'vi'
+                    ? 'Tự động gửi thông báo khi Coraza phát hiện tấn công L7 (SQLi/XSS/RCE/CC) hoặc khi IP bị cấm vào Blacklist.'
+                    : 'Automatically dispatch real-time alerts when Coraza detects L7 attacks or when malicious IPs are blacklisted.'}
                 </div>
               </div>
               <label className="switch-green" style={{ margin: 0 }}>
@@ -718,19 +729,20 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   1
                 </span>
                 <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                  Nhập Telegram Bot Token
+                  {t('tg_step1_title')}
                 </span>
                 <span style={{ fontSize: '12px', color: '#ef4444' }}>*</span>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <input
                   type="password"
                   placeholder="VD: 8920491204:AAHZFy2PookU8fWtZsyeyhEj6ItrTq0ofUA"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                   style={{
-                    flex: 1,
+                    flex: '1 1 300px',
+                    minWidth: '220px',
                     height: '40px',
                     padding: '0 14px',
                     borderRadius: '8px',
@@ -752,14 +764,14 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#0f172a',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: verifying ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
                   }}
                 >
                   <i className={`fa-solid ${verifying ? 'fa-spinner fa-spin' : 'fa-circle-check'}`} style={{ color: '#0284c7' }}></i>
-                  <span>{verifying ? 'Đang kiểm tra...' : 'Kiểm Tra Token'}</span>
+                  <span>{verifying ? (lang === 'vi' ? 'Đang kiểm tra...' : 'Verifying...') : t('tg_step1_btn_verify')}</span>
                 </button>
               </div>
 
@@ -780,13 +792,15 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 >
                   <i className="fa-solid fa-check-double" style={{ color: '#16a34a' }}></i>
                   <span>
-                    Đã xác nhận bot: <strong>{botInfo.first_name}</strong> (<code>@{botInfo.username}</code>) — ID: {botInfo.id}
+                    {lang === 'vi' ? 'Đã xác nhận bot:' : 'Verified bot:'} <strong>{botInfo.first_name}</strong> (<code>@{botInfo.username}</code>) — ID: {botInfo.id}
                   </span>
                 </div>
               ) : (
                 <div style={{ fontSize: '12px', color: '#64748b', marginTop: '8px' }}>
                   <i className="fa-solid fa-circle-question" style={{ marginRight: '6px' }}></i>
-                  Chưa có bot? Mở ứng dụng Telegram, tìm <strong>@BotFather</strong>, gửi lệnh <code>/newbot</code> để nhận token miễn phí.
+                  {lang === 'vi'
+                    ? 'Chưa có bot? Mở ứng dụng Telegram, tìm @BotFather, gửi lệnh /newbot để nhận token miễn phí.'
+                    : 'Need a bot? Open Telegram, search @BotFather, send /newbot to generate a free token.'}
                 </div>
               )}
             </div>
@@ -819,19 +833,20 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   2
                 </span>
                 <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                  Chọn Kênh Nhận Cảnh Báo (Chat ID)
+                  {t('tg_step2_title')}
                 </span>
                 <span style={{ fontSize: '12px', color: '#ef4444' }}>*</span>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <input
                   type="text"
-                  placeholder="VD: -1003880486094 (Nhóm SOC) hoặc 8732919865 (Cá nhân)"
+                  placeholder={lang === 'vi' ? 'VD: -1003880486094 (Nhóm SOC) hoặc 8732919865 (Cá nhân)' : 'e.g. -1003880486094 (SOC Group) or 8732919865 (Personal)'}
                   value={chatId}
                   onChange={(e) => setChatId(e.target.value)}
                   style={{
-                    flex: 1,
+                    flex: '1 1 300px',
+                    minWidth: '220px',
                     height: '40px',
                     padding: '0 14px',
                     borderRadius: '8px',
@@ -853,21 +868,29 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#0284c7',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: detecting ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
                   }}
-                  title="Tự động tìm kiếm ID nhóm hoặc người dùng gửi tin gần nhất"
+                  title={lang === 'vi' ? 'Tự động tìm kiếm ID nhóm hoặc người dùng gửi tin gần nhất' : 'Auto-detect latest user or group ID sending updates to this bot'}
                 >
                   <i className={`fa-solid ${detecting ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
-                  <span>{detecting ? 'Đang dò...' : '✨ Tự Động Tìm Chat ID'}</span>
+                  <span>{detecting ? (lang === 'vi' ? 'Đang dò...' : 'Detecting...') : t('tg_step2_btn_detect')}</span>
                 </button>
               </div>
 
               <div style={{ fontSize: '12px', color: '#64748b', marginTop: '8px', lineHeight: 1.5 }}>
                 <i className="fa-solid fa-lightbulb" style={{ color: '#f59e0b', marginRight: '6px' }}></i>
-                <strong>Cách lấy Chat ID siêu nhanh:</strong> Thêm bot vào Nhóm hoặc mở chat với bot, gõ <code>/start</code> hoặc bất kỳ tin nhắn nào, sau đó bấm nút <b>"✨ Tự Động Tìm Chat ID"</b> ở trên. (ID Nhóm có dấu trừ <code>-100...</code>).
+                {lang === 'vi' ? (
+                  <>
+                    <strong>Cách lấy Chat ID siêu nhanh:</strong> Thêm bot vào Nhóm hoặc mở chat với bot, gõ <code>/start</code> hoặc bất kỳ tin nhắn nào, sau đó bấm nút <b>"✨ Tự Động Tìm Chat ID"</b> ở trên. (ID Nhóm có dấu trừ <code>-100...</code>).
+                  </>
+                ) : (
+                  <>
+                    <strong>Quick Chat ID Tip:</strong> Add the bot to your Group or DM the bot, send <code>/start</code> or any message, then click <b>"✨ Auto-Detect Chat ID"</b> above. (Group IDs start with a minus <code>-100...</code>).
+                  </>
+                )}
               </div>
 
               {/* Badges for targets */}
@@ -892,7 +915,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                         }}
                       >
                         <i className={`fa-solid ${isGroup ? 'fa-users' : 'fa-user'}`}></i>
-                        <span>{isGroup ? 'Nhóm:' : 'Cá nhân:'} <code>{id}</code></span>
+                        <span>{isGroup ? (lang === 'vi' ? 'Nhóm:' : 'Group:') : (lang === 'vi' ? 'Cá nhân:' : 'User:')} <code>{id}</code></span>
                       </span>
                     );
                   })}
@@ -928,7 +951,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   3
                 </span>
                 <span style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                  Kiểm Thử Thực Tế & Đẩy Sao Lưu Lạnh (Quy Tắc 3-2-1)
+                  {t('tg_step3_title')}
                 </span>
               </div>
 
@@ -946,7 +969,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#0f172a',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: testing ? 'not-allowed' : 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '10px',
@@ -955,8 +978,8 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 >
                   <i className={`fa-solid ${testing ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`} style={{ color: '#0284c7', fontSize: '16px' }}></i>
                   <div>
-                    <div>Gửi Tin Cảnh Báo Mẫu</div>
-                    <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 500 }}>Kiểm tra nhận tin tức thời</div>
+                    <div>{t('tg_action_test_alert')}</div>
+                    <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 500 }}>{t('tg_action_test_sub')}</div>
                   </div>
                 </button>
 
@@ -973,7 +996,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#854d0e',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: demoRunning ? 'not-allowed' : 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '10px',
@@ -982,8 +1005,8 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 >
                   <i className={`fa-solid ${demoRunning ? 'fa-spinner fa-spin' : 'fa-stopwatch'}`} style={{ color: '#d97706', fontSize: '16px' }}></i>
                   <div>
-                    <div>Demo Chặn IP 20 Giây</div>
-                    <div style={{ fontSize: '11px', color: '#a16207', fontWeight: 500 }}>Mô phỏng ban IP + auto-unban</div>
+                    <div>{t('tg_action_demo_ban')}</div>
+                    <div style={{ fontSize: '11px', color: '#a16207', fontWeight: 500 }}>{t('tg_action_demo_sub')}</div>
                   </div>
                 </button>
 
@@ -1000,7 +1023,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#15803d',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: archiving ? 'not-allowed' : 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '10px',
@@ -1009,8 +1032,8 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 >
                   <i className={`fa-solid ${archiving ? 'fa-spinner fa-spin' : 'fa-file-zipper'}`} style={{ color: '#16a34a', fontSize: '16px' }}></i>
                   <div>
-                    <div>Đẩy File Nén .json.gz</div>
-                    <div style={{ fontSize: '11px', color: '#166534', fontWeight: 500 }}>Bắn sao lưu lạnh sang Telegram</div>
+                    <div>{t('tg_action_push_archive')}</div>
+                    <div style={{ fontSize: '11px', color: '#166534', fontWeight: 500 }}>{t('tg_action_push_sub')}</div>
                   </div>
                 </button>
               </div>
@@ -1029,7 +1052,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   color: '#ffffff',
                   fontSize: '14px',
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: saving ? 'not-allowed' : 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
@@ -1037,7 +1060,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 }}
               >
                 <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
-                <span>{saving ? 'Đang lưu...' : 'Lưu Cấu Hình Telegram'}</span>
+                <span>{saving ? (lang === 'vi' ? 'Đang lưu...' : 'Saving...') : t('tg_btn_save_telegram')}</span>
               </button>
             </div>
           </form>
@@ -1045,7 +1068,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
 
         {/* TAB 2: EMAIL / GMAIL CONFIG */}
         {activeTab === 'email' && (
-          <form onSubmit={handleSaveEmail} style={{ maxWidth: '850px' }}>
+          <form onSubmit={handleSaveEmail} style={{ width: '100%' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
               {/* Enable Switch */}
               <div
@@ -1061,10 +1084,10 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               >
                 <div>
                   <div style={{ fontSize: '14.5px', fontWeight: 800, color: emailEnabled ? '#db2777' : '#1e293b' }}>
-                    KÍCH HOẠT GỬI BÁO CÁO ĐỊNH KỲ QUA GMAIL
+                    {t('tg_email_enable_title')}
                   </div>
                   <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
-                    Tổng hợp thống kê sự cố, tỷ lệ chặn và danh sách Top IP tấn công gửi về email quản trị viên.
+                    {t('tg_email_enable_sub')}
                   </div>
                 </div>
                 <label className="switch-green" style={{ margin: 0 }}>
@@ -1080,11 +1103,11 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               {/* Recipient */}
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                  Email Người Nhận Báo Cáo <span style={{ color: '#ef4444' }}>*</span>
+                  {t('tg_email_recipient')} <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
                   type="email"
-                  placeholder="VD: sep@doanhnghiep.com, security-audit@company.vn"
+                  placeholder="e.g. admin@company.vn, security-audit@company.vn"
                   value={recipient}
                   onChange={(e) => setRecipient(e.target.value)}
                   style={{
@@ -1102,11 +1125,11 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                    Tài Khoản Gmail Gửi Đi (Sender) <span style={{ color: '#ef4444' }}>*</span>
+                    {t('tg_email_sender')} <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <input
                     type="email"
-                    placeholder="VD: bot-waf-alert@gmail.com"
+                    placeholder="e.g. dlu-waf-alerts@gmail.com"
                     value={senderEmail}
                     onChange={(e) => setSenderEmail(e.target.value)}
                     style={{
@@ -1122,11 +1145,11 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
 
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
-                    Google App Password (16 ký tự) <span style={{ color: '#ef4444' }}>*</span>
+                    {t('tg_email_app_pass')} <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <input
                     type="password"
-                    placeholder="VD: abcd efgh ijkl mnop"
+                    placeholder="e.g. abcd efgh ijkl mnop"
                     value={appPassword}
                     onChange={(e) => setAppPassword(e.target.value)}
                     style={{
@@ -1144,7 +1167,15 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
 
               <div style={{ padding: '12px 16px', borderRadius: '8px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '12px', color: '#1e40af', lineHeight: 1.5 }}>
                 <i className="fa-solid fa-circle-info" style={{ marginRight: '6px' }}></i>
-                <strong>Cách tạo App Password 16 chữ cái cho Gmail:</strong> Mở <code>myaccount.google.com</code> → Bảo mật → Xác minh 2 bước → Mật khẩu ứng dụng (App Passwords) → Đặt tên "WAF Enterprise" để tạo.
+                {lang === 'vi' ? (
+                  <>
+                    <strong>Cách tạo App Password 16 chữ cái cho Gmail:</strong> Mở <code>myaccount.google.com</code> → Bảo mật → Xác minh 2 bước → Mật khẩu ứng dụng (App Passwords) → Đặt tên "DLU WAF Enterprise" để tạo.
+                  </>
+                ) : (
+                  <>
+                    <strong>How to generate 16-character App Password for Gmail:</strong> Visit <code>myaccount.google.com</code> → Security → 2-Step Verification → App Passwords → Create named "DLU WAF Enterprise".
+                  </>
+                )}
               </div>
 
               {/* Action Buttons */}
@@ -1160,7 +1191,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#ffffff',
                     fontSize: '13.5px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: savingEmail ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
@@ -1168,7 +1199,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   }}
                 >
                   <i className={`fa-solid ${savingEmail ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
-                  <span>Lưu Cấu Hình Email</span>
+                  <span>{t('tg_email_btn_save')}</span>
                 </button>
 
                 <button
@@ -1183,14 +1214,14 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#0f172a',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: sendingEmailTest ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
                   }}
                 >
                   <i className={`fa-solid ${sendingEmailTest ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>
-                  <span>Gửi Email Thử Nghiệm</span>
+                  <span>{t('tg_email_btn_test')}</span>
                 </button>
 
                 <button
@@ -1205,14 +1236,14 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#dc2626',
                     fontSize: '13px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: sendingReport ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
                   }}
                 >
                   <i className={`fa-solid ${sendingReport ? 'fa-spinner fa-spin' : 'fa-file-pdf'}`}></i>
-                  <span>Trích Xuất & Gửi Báo Cáo Ngay</span>
+                  <span>{t('tg_email_btn_report')}</span>
                 </button>
               </div>
             </div>
@@ -1221,7 +1252,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
 
         {/* TAB 3: WEBHOOK DISPATCHER (DISCORD & SLACK) */}
         {activeTab === 'webhook' && (
-          <form onSubmit={handleSaveWebhooks} style={{ maxWidth: '920px' }}>
+          <form onSubmit={handleSaveWebhooks} style={{ width: '100%' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {/* Introduction Banner */}
               <div
@@ -1253,10 +1284,10 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                 </div>
                 <div>
                   <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#3730a3' }}>
-                    MULTI-CHANNEL WEBHOOK DISPATCHER (DISCORD & SLACK)
+                    {t('tg_webhook_banner_title')}
                   </div>
                   <div style={{ fontSize: '12.5px', color: '#4f46e5', marginTop: '2px' }}>
-                    Tự động đồng bộ các cảnh báo tấn công Tầng 7 (SQLi, XSS, RCE, Path Traversal) trực tiếp vào kênh điều hành SOC của doanh nghiệp qua Webhook tiêu chuẩn.
+                    {t('tg_webhook_banner_desc')}
                   </div>
                 </div>
               </div>
@@ -1290,10 +1321,10 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     </div>
                     <div>
                       <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                        Discord Webhook Alert (Rich Embeds)
+                        {t('tg_webhook_discord_title')}
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>
-                        Gửi thẻ thông tin màu đỏ chi tiết kèm thông tin GeoIP và Rule vi phạm
+                        {t('tg_webhook_discord_sub')}
                       </div>
                     </div>
                   </div>
@@ -1350,7 +1381,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     }}
                   >
                     <i className={`fa-solid ${testingDiscord ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>
-                    <span>{testingDiscord ? 'Đang gửi...' : 'Gửi Thử Nghiệm Discord'}</span>
+                    <span>{testingDiscord ? (lang === 'vi' ? 'Đang gửi...' : 'Sending...') : t('tg_webhook_discord_btn_test')}</span>
                   </button>
                 </div>
               </div>
@@ -1384,10 +1415,10 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     </div>
                     <div>
                       <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
-                        Slack Incoming Webhook (Block Kit)
+                        {t('tg_webhook_slack_title')}
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b' }}>
-                        Thông báo kênh Incident Response của đội ngũ vận hành SOC qua Slack
+                        {t('tg_webhook_slack_sub')}
                       </div>
                     </div>
                   </div>
@@ -1408,7 +1439,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   </label>
                   <input
                     type="url"
-                    placeholder="https://hooks.example.com/services/your-slack-webhook"
+                    placeholder="https://hooks.slack.com/services/T00/B00/XXXX"
                     value={slackUrl}
                     onChange={(e) => setSlackUrl(e.target.value)}
                     style={{
@@ -1444,7 +1475,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     }}
                   >
                     <i className={`fa-solid ${testingSlack ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>
-                    <span>{testingSlack ? 'Đang gửi...' : 'Gửi Thử Nghiệm Slack'}</span>
+                    <span>{testingSlack ? (lang === 'vi' ? 'Đang gửi...' : 'Sending...') : t('tg_webhook_slack_btn_test')}</span>
                   </button>
                 </div>
               </div>
@@ -1452,10 +1483,10 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
               {/* Guide Note */}
               <div style={{ padding: '12px 16px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '12px', color: '#475569', lineHeight: 1.6 }}>
                 <i className="fa-solid fa-circle-info" style={{ color: '#0284c7', marginRight: '6px' }}></i>
-                <strong>Hướng dẫn tạo Webhook:</strong>
+                <strong>{lang === 'vi' ? 'Hướng dẫn tạo Webhook:' : 'How to configure Webhooks:'}</strong>
                 <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                  <li><strong>Discord:</strong> Vào Cài đặt máy chủ → Tích hợp (Integrations) → Webhooks → Tạo Webhook mới → Sao chép URL.</li>
-                  <li><strong>Slack:</strong> Vào <code>api.slack.com/apps</code> → Tạo App → Kích hoạt <em>Incoming Webhooks</em> → Thêm Webhook vào kênh của bạn.</li>
+                  <li><strong>Discord:</strong> {lang === 'vi' ? 'Vào Cài đặt máy chủ → Tích hợp (Integrations) → Webhooks → Tạo Webhook mới → Sao chép URL.' : 'Open Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.'}</li>
+                  <li><strong>Slack:</strong> {lang === 'vi' ? 'Vào api.slack.com/apps → Tạo App → Kích hoạt Incoming Webhooks → Thêm Webhook vào kênh của bạn.' : 'Go to api.slack.com/apps → Create App → Activate Incoming Webhooks → Add New Webhook to your SOC channel.'}</li>
                 </ul>
               </div>
 
@@ -1472,7 +1503,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                     color: '#ffffff',
                     fontSize: '13.5px',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: savingWebhook ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
@@ -1480,7 +1511,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
                   }}
                 >
                   <i className={`fa-solid ${savingWebhook ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`}></i>
-                  <span>{savingWebhook ? 'Đang lưu...' : 'Lưu Cấu Hình Webhook'}</span>
+                  <span>{savingWebhook ? (lang === 'vi' ? 'Đang lưu...' : 'Saving...') : t('tg_webhook_btn_save')}</span>
                 </button>
               </div>
             </div>

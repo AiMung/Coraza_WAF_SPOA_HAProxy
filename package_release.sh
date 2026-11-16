@@ -23,7 +23,7 @@ for arg in "$@"; do
 done
 
 echo -e "${CYAN}╔══════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${CYAN}║     aaWAF ENTERPRISE · BẮT ĐẦU ĐÓNG GÓI PHÁT HÀNH (RELEASE)      ║${NC}"
+echo -e "${CYAN}║     DLU WAF ENTERPRISE · BẮT ĐẦU ĐÓNG GÓI PHÁT HÀNH (RELEASE)    ║${NC}"
 echo -e "${CYAN}╚══════════════════════════════════════════════════════════════════╝${NC}"
 echo
 
@@ -41,7 +41,7 @@ fi
 echo -e "${GREEN}✓ Frontend dist đã sẵn sàng (người nhận không cần cài NodeJS).${NC}"
 
 # 2. Chuẩn bị thư mục đóng gói tạm thời
-STAGE_DIR="/tmp/aawaf-enterprise-release"
+STAGE_DIR="/tmp/dlu-waf-enterprise"
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR"
 
@@ -52,18 +52,24 @@ cp "$ROOT/waf.sh" "$STAGE_DIR/"
 cp "$ROOT/test_waf.sh" "$STAGE_DIR/"
 cp "$ROOT/test_api.sh" "$STAGE_DIR/"
 cp "$ROOT/tunnel.sh" "$STAGE_DIR/"
+cp "$ROOT/BAO_CAO_THUC_TAP_NGHE_NGHIEP_DLU.docx" "$STAGE_DIR/" 2>/dev/null || true
+cp "$ROOT/HUONG_DAN_TRIEN_KHAI_VA_SU_DUNG_DLU_WAF.docx" "$STAGE_DIR/" 2>/dev/null || true
+cp "$ROOT/HUONG_DAN_TRIEN_KHAI_VA_SU_DUNG_DLU_WAF.md" "$STAGE_DIR/" 2>/dev/null || true
 chmod +x "$STAGE_DIR"/*.sh
 
 # Sao chép các thư mục dịch vụ
 mkdir -p "$STAGE_DIR/backend"
-cp -r "$ROOT/backend/Dockerfile" "$STAGE_DIR/backend/"
-cp -r "$ROOT/backend/go.mod" "$STAGE_DIR/backend/"
-cp -r "$ROOT/backend/go.sum" "$STAGE_DIR/backend/"
-cp -r "$ROOT/backend/main.go" "$STAGE_DIR/backend/"
+cp "$ROOT/backend/Dockerfile" "$STAGE_DIR/backend/"
+cp "$ROOT/backend/go.mod" "$STAGE_DIR/backend/"
+cp "$ROOT/backend/go.sum" "$STAGE_DIR/backend/"
+cp "$ROOT/backend/"*.go "$STAGE_DIR/backend/"
 cp -r "$ROOT/backend/database" "$STAGE_DIR/backend/"
 cp -r "$ROOT/backend/handlers" "$STAGE_DIR/backend/"
 cp -r "$ROOT/backend/services" "$STAGE_DIR/backend/"
 mkdir -p "$STAGE_DIR/backend/data" # Thư mục data trắng tinh, KHÔNG sao chép database cũ!
+if [[ -f "$ROOT/backend/data/GeoLite2-City.mmdb" ]]; then
+  cp "$ROOT/backend/data/GeoLite2-City.mmdb" "$STAGE_DIR/backend/data/"
+fi
 
 cp -r "$ROOT/coraza-spoa" "$STAGE_DIR/"
 cp -r "$ROOT/haproxy" "$STAGE_DIR/"
@@ -80,7 +86,7 @@ echo -e "${GREEN}✓ Đã sao chép cấu trúc dự án sạch (Clean Slate: 0 
 echo -e "\n${CYAN}[3/6] Tạo tài liệu hướng dẫn chuẩn Enterprise (README.txt)...${NC}"
 cat <<'EOF' > "$STAGE_DIR/README.txt"
 ==============================================================================
-   HỆ THỐNG PHÒNG THỦ AN NINH MẠNG aaWAF ENTERPRISE · HƯỚNG DẪN CÀI ĐẶT
+   HỆ THỐNG PHÒNG THỦ AN NINH MẠNG DLU-WAF ENTERPRISE · HƯỚNG DẪN CÀI ĐẶT
    Kiến trúc: HAProxy Reverse Proxy + Coraza SPOA WAF + OWASP CRS v4 + Go
 ==============================================================================
 
@@ -94,11 +100,11 @@ cat <<'EOF' > "$STAGE_DIR/README.txt"
 
 2. CÁCH KHỞI ĐỘNG (CHỈ 2 BƯỚC - 1-CLICK DEPLOYMENT):
    Bước 1: Mở Terminal máy ảo, giải nén và di chuyển vào thư mục:
-           tar -xzf aawaf-enterprise-release.tar.gz
-           cd aawaf-enterprise
+           tar -xzf dlu-waf-enterprise-release.tar.gz
+           cd dlu-waf-enterprise
 
-   Bước 2: Chạy lệnh khởi động với quyền quản trị:
-           sudo ./waf.sh
+   Bước 2: Chạy lệnh khởi động:
+           chmod +x *.sh && ./waf.sh start
 
    * Lưu ý quan trọng:
      - Hệ thống sẽ tự động kiểm tra, nếu máy chưa có Docker thì script sẽ
@@ -108,8 +114,8 @@ cat <<'EOF' > "$STAGE_DIR/README.txt"
 
 3. THÔNG TIN TRUY CẬP HỆ THỐNG:
    - Trung Tâm Điều Hành WAF Dashboard : http://<IP_MÁY_ẢO>:8080
-     + Tài khoản đăng nhập mặc định   : admin
-     + Mật khẩu mặc định              : admin123
+     + Tài khoản đăng nhập (Username) : admin
+     + Mật khẩu khởi tạo ngẫu nhiên   : Xem trực tiếp lúc khởi động hoặc gõ 'dluwaf password'
    - Ứng dụng Web mẫu được bảo vệ     : http://<IP_MÁY_ẢO>/
 
 4. KIỂM THỬ KHẢ NĂNG BẢO VỆ (TEST THỰC TẾ):
@@ -124,6 +130,10 @@ cat <<'EOF' > "$STAGE_DIR/README.txt"
 5. CÁC LỆNH QUẢN TRỊ NHANH (dluwaf CLI):
    dluwaf             -> Mở menu điều khiển trực quan đầy đủ
    dluwaf status      -> Xem tình trạng tiến trình, CPU, RAM, Docker
+   dluwaf password    -> Xem mật khẩu khởi tạo ngẫu nhiên của Super Admin
+   dluwaf reset-password -> Đặt lại mật khẩu (tự sinh ngẫu nhiên an toàn nếu để trống)
+   dluwaf unlock      -> Mở khóa tài khoản admin nếu bị dính Brute-Force Lockout
+   dluwaf users       -> Xem danh sách tài khoản & phân quyền quản trị (RBAC)
    dluwaf start       -> Khởi động toàn bộ cụm WAF
    dluwaf stop        -> Dừng toàn bộ dịch vụ
    dluwaf restart     -> Khởi động lại hệ thống
@@ -160,23 +170,23 @@ else
 fi
 
 # 5. Đóng gói nén thành tệp .tar.gz
-echo -e "\n${CYAN}[5/6] Đang nén toàn bộ thành gói phân phối...${NC}"
-OUTPUT_FILENAME="aawaf-enterprise-release.tar.gz"
+echo -e "\n${CYAN}[5/6] Đang nén toàn bộ thành gói phân phối DLU WAF Enterprise...${NC}"
+OUTPUT_FILENAME="dlu-waf-enterprise-release.tar.gz"
 if [[ "$OFFLINE_MODE" == "true" ]]; then
-  OUTPUT_FILENAME="aawaf-enterprise-offline.tar.gz"
+  OUTPUT_FILENAME="dlu-waf-enterprise-offline.tar.gz"
 fi
 
 OUTPUT_PATH="$ROOT/$OUTPUT_FILENAME"
 rm -f "$OUTPUT_PATH"
 
-# Nén thư mục stage với tên thư mục gốc là 'aawaf-enterprise'
-(cd /tmp && tar -czf "$OUTPUT_PATH" --transform 's|^aawaf-enterprise-release|aawaf-enterprise|' aawaf-enterprise-release)
+# Nén thư mục stage với tên thư mục gốc là 'dlu-waf-enterprise'
+(cd /tmp && tar -czf "$OUTPUT_PATH" dlu-waf-enterprise)
 rm -rf "$STAGE_DIR"
 
 # 6. Báo cáo kết quả đóng gói
 FILE_SIZE="$(du -h "$OUTPUT_PATH" | cut -f1)"
 echo -e "\n${GREEN}╔══════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${GREEN}║               ĐÓNG GÓI PHÁT HÀNH THÀNH CÔNG!                     ║${NC}"
+echo -e "${GREEN}║           ĐÓNG GÓI DLU WAF ENTERPRISE THÀNH CÔNG!                ║${NC}"
 echo -e "${GREEN}╚══════════════════════════════════════════════════════════════════╝${NC}"
 echo -e "  📦 File phát hành : ${BOLD}${CYAN}${OUTPUT_PATH}${NC}"
 echo -e "  ⚖️  Dung lượng      : ${BOLD}${GREEN}${FILE_SIZE}${NC}"
@@ -186,6 +196,6 @@ echo -e "  ${BOLD}HƯỚNG DẪN BÀN GIAO CHO BẠN BÈ:${NC}"
 echo -e "  1. Gửi file ${BOLD}${OUTPUT_FILENAME}${NC} sang máy ảo của bạn bạn."
 echo -e "  2. Bạn của bạn chỉ cần gõ 2 lệnh:"
 echo -e "     ${YELLOW}tar -xzf ${OUTPUT_FILENAME}${NC}"
-echo -e "     ${YELLOW}cd aawaf-enterprise && sudo ./waf.sh${NC}"
+echo -e "     ${YELLOW}cd dlu-waf-enterprise && sudo ./waf.sh${NC}"
 echo -e "  3. Hệ thống sẽ tự nhận diện IP máy ảo và cung cấp lệnh ${BOLD}dluwaf${NC}!"
 echo

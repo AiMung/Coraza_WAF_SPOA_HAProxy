@@ -1,14 +1,39 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { wafApi } from '../api/client';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 
-export default function Header({ title, stats, wsConnected, soundEnabled, setSoundEnabled, onRefresh, onOpenDemo }) {
+export default function Header({
+  title,
+  stats,
+  wsConnected,
+  soundEnabled,
+  setSoundEnabled,
+  onRefresh,
+  onOpenDemo,
+}) {
   const { lang, setLanguage, t } = useLanguage();
-  const { user, role, isSuperAdmin, isSecOps, isAuditor } = useAuth();
+  const { user, isSuperAdmin, isSecOps, isAuditor } = useAuth();
   const count = stats?.total_attacks ?? 0;
 
-  // Custom Enterprise Modal State (Replacing ugly browser alert)
+  // Dropdown state for Cluster Operations
+  const [showClusterMenu, setShowClusterMenu] = useState(false);
+  const clusterMenuRef = useRef(null);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (clusterMenuRef.current && !clusterMenuRef.current.contains(event.target)) {
+        setShowClusterMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Custom Enterprise Modal State
   const [modalState, setModalState] = useState({
     isOpen: false,
     title: '',
@@ -25,7 +50,10 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
     setModalState({
       isOpen: true,
       title: lang === 'vi' ? 'Kiểm Tra & Chuẩn Đoán Engine WAF' : 'WAF Engine Diagnostic',
-      message: lang === 'vi' ? 'Đang kiểm tra giao thức nhị phân SPOA, HAProxy filter và SQLite...' : 'Auditing binary SPOA and HAProxy engine...',
+      message:
+        lang === 'vi'
+          ? 'Đang kiểm tra giao thức nhị phân SPOA, HAProxy filter và SQLite...'
+          : 'Auditing binary SPOA and HAProxy engine...',
       type: 'info',
       loading: true,
     });
@@ -35,7 +63,11 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
       setModalState({
         isOpen: true,
         title: lang === 'vi' ? 'Kiểm Toán WAF Engine Hoàn Tất' : 'WAF Engine Audit Complete',
-        message: data.message || (lang === 'vi' ? 'Toàn bộ tiến trình Coraza SPOA và HAProxy đang hoạt động chuẩn xác 100%.' : 'All WAF processes operational.'),
+        message:
+          data.message ||
+          (lang === 'vi'
+            ? 'Toàn bộ tiến trình Coraza SPOA và HAProxy đang hoạt động chuẩn xác 100%.'
+            : 'All WAF processes operational.'),
         type: 'success',
         loading: false,
       });
@@ -54,7 +86,10 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
     setModalState({
       isOpen: true,
       title: lang === 'vi' ? 'Làm Mới Cụm An Ninh WAF' : 'Reset WAF Telemetry Cluster',
-      message: lang === 'vi' ? 'Đang xóa cache đệm và khởi tạo lại telemetry...' : 'Resetting cluster cache...',
+      message:
+        lang === 'vi'
+          ? 'Đang xóa cache đệm và khởi tạo lại telemetry...'
+          : 'Resetting cluster cache...',
       type: 'info',
       loading: true,
     });
@@ -64,7 +99,11 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
       setModalState({
         isOpen: true,
         title: lang === 'vi' ? 'Làm Mới Thành Công' : 'Cluster Refreshed',
-        message: data.message || (lang === 'vi' ? 'Đã làm mới bộ nhớ đệm và kết nối an ninh thành công.' : 'Security telemetry refreshed.'),
+        message:
+          data.message ||
+          (lang === 'vi'
+            ? 'Đã làm mới bộ nhớ đệm và kết nối an ninh thành công.'
+            : 'Security telemetry refreshed.'),
         type: 'success',
         loading: false,
       });
@@ -88,206 +127,233 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
     }
   };
 
+  const toggleSound = () => {
+    if (!setSoundEnabled) return;
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    if (next) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.2);
+      } catch {}
+    }
+  };
+
+  const roleLabel = isSuperAdmin
+    ? 'SUPER ADMIN'
+    : isSecOps
+    ? 'SECOPS'
+    : isAuditor
+    ? 'AUDITOR'
+    : 'SECURITY';
+
+  const roleClass = isSuperAdmin ? 'superadmin' : isSecOps ? 'secops' : 'auditor';
+
   return (
     <>
       <header className="aawaf-header-bar">
+        {/* Left Section: Page Title & Realtime Security KPI */}
         <div className="header-title-left">
           <span className="hdr-title-txt">{title || t('hdr_title_overview')}</span>
-          <span className="hdr-count-badge" title={lang === 'vi' ? 'Tổng số sự cố chặn' : 'Total Intercepted Attacks'}>
-            {count}
-          </span>
-          <span className={`hdr-ws-pill ${wsConnected ? 'on' : 'off'}`}>
-            <span className="hdr-ws-dot"></span>
-            {wsConnected ? t('hdr_ws_live') : t('hdr_ws_reconnecting')}
-          </span>
-          <i className="fa-solid fa-expand hdr-icon-btn" title={t('hdr_fullscreen')} onClick={toggleFullScreen}></i>
-        </div>
-        <div className="header-actions-right" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {/* Language Switcher Pill */}
+
+          {/* Threat Metric Chip (Clearly labeled) */}
           <div
-            style={{
-              display: 'inline-flex',
-              background: '#f1f5f9',
-              padding: '2px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-            }}
+            className="hdr-threat-chip"
+            title={
+              lang === 'vi'
+                ? `Tổng số ${Number(count).toLocaleString()} sự cố tấn công bị WAF phát hiện và ngăn chặn`
+                : `Total ${Number(count).toLocaleString()} threats mitigated by WAF`
+            }
           >
-            <button
-              type="button"
-              onClick={() => setLanguage('vi')}
-              style={{
-                padding: '4px 9px',
-                borderRadius: '6px',
-                border: 'none',
-                background: lang === 'vi' ? '#ffffff' : 'transparent',
-                color: lang === 'vi' ? '#0f172a' : '#64748b',
-                fontWeight: lang === 'vi' ? 700 : 500,
-                fontSize: '11px',
-                cursor: 'pointer',
-                boxShadow: lang === 'vi' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              🇻🇳 VI
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage('en')}
-              style={{
-                padding: '4px 9px',
-                borderRadius: '6px',
-                border: 'none',
-                background: lang === 'en' ? '#ffffff' : 'transparent',
-                color: lang === 'en' ? '#0f172a' : '#64748b',
-                fontWeight: lang === 'en' ? 700 : 500,
-                fontSize: '11px',
-                cursor: 'pointer',
-                boxShadow: lang === 'en' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              🇬🇧 EN
-            </button>
+            <i className="fa-solid fa-shield-halved"></i>
+            <span className="hdr-threat-val">{Number(count).toLocaleString()}</span>
+            <span className="hdr-threat-lbl">{lang === 'vi' ? 'đã chặn' : 'blocked'}</span>
           </div>
 
-          {/* SOC Audio Alert Toggle Button */}
-          {setSoundEnabled && (
+          {/* Realtime WebSocket Stream Pill */}
+          <div
+            className={`hdr-ws-badge ${wsConnected ? 'online' : 'offline'}`}
+            title={
+              wsConnected
+                ? lang === 'vi'
+                  ? 'Kênh WebSocket SOC đang truyền phát dữ liệu thời gian thực'
+                  : 'Realtime WebSocket feed operational'
+                : lang === 'vi'
+                ? 'Đang kết nối lại luồng dữ liệu thời gian thực...'
+                : 'Reconnecting WebSocket stream...'
+            }
+          >
+            <span className="hdr-pulse-dot"></span>
+            <span>{wsConnected ? t('hdr_ws_live') : t('hdr_ws_reconnecting')}</span>
+          </div>
+        </div>
+
+        {/* Right Section: Streamlined, Unified Controls */}
+        <div className="header-actions-right">
+          {/* 1. Council Demo Hub Trigger */}
+          {onOpenDemo && (
             <button
               type="button"
-              onClick={() => {
-                const next = !soundEnabled;
-                setSoundEnabled(next);
-                if (next) {
-                  try {
-                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                    const osc = ctx.createOscillator();
-                    const gain = ctx.createGain();
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-                    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
-                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
-                    osc.connect(gain);
-                    gain.connect(ctx.destination);
-                    osc.start();
-                    osc.stop(ctx.currentTime + 0.2);
-                  } catch {}
-                }
-              }}
-              title={soundEnabled ? (lang === 'vi' ? 'Âm thanh cảnh báo SOC: Đang Bật' : 'SOC Audio Alerts: ON') : (lang === 'vi' ? 'Âm thanh cảnh báo SOC: Đã Tắt' : 'SOC Audio Alerts: OFF')}
-              style={{
-                padding: '5px 10px',
-                borderRadius: '8px',
-                border: soundEnabled ? '1px solid #86efac' : '1px solid #cbd5e1',
-                background: soundEnabled ? '#f0fdf4' : '#f8fafc',
-                color: soundEnabled ? '#15803d' : '#64748b',
-                fontSize: '11.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                transition: 'all 0.15s ease',
-              }}
+              onClick={onOpenDemo}
+              className="hdr-btn-demo"
+              title={
+                lang === 'vi'
+                  ? 'Mở bộ kịch bản thực nghiệm trực quan phục vụ hội đồng nghiệm thu'
+                  : 'Open Council Demo Showcase Hub'
+              }
             >
-              <i className={`fa-solid ${soundEnabled ? 'fa-volume-high' : 'fa-volume-xmark'}`} style={{ color: soundEnabled ? '#16a34a' : '#94a3b8' }}></i>
-              <span>{soundEnabled ? (lang === 'vi' ? 'Chuông SOC' : 'SOC Sound') : (lang === 'vi' ? 'Tắt Chuông' : 'Muted')}</span>
+              <i className="fa-solid fa-graduation-cap"></i>
+              <span>{t('hdr_demo_council')}</span>
             </button>
           )}
 
-          {/* Council Demo Showcase Hub Trigger */}
+          {/* 2. Cluster Operations Dropdown (Clean, Professional Engine Dispatcher) */}
+          <div className="hdr-dropdown-container" ref={clusterMenuRef}>
+            <button
+              type="button"
+              className={`hdr-btn-cluster ${showClusterMenu ? 'active' : ''}`}
+              onClick={() => setShowClusterMenu(!showClusterMenu)}
+              title={
+                lang === 'vi'
+                  ? 'Điều phối và vận hành cụm WAF Engine & Telemetry'
+                  : 'WAF Cluster Engine & Telemetry Operations'
+              }
+            >
+              <span className="hdr-cluster-dot"></span>
+              <i className="fa-solid fa-server" style={{ color: '#059669', fontSize: '11.5px' }}></i>
+              <span>{t('hdr_cluster_ops')}</span>
+              <i className={`fa-solid fa-chevron-down hdr-chevron ${showClusterMenu ? 'rotate' : ''}`}></i>
+            </button>
+
+            {showClusterMenu && (
+              <div className="hdr-dropdown-menu">
+                <div className="hdr-dropdown-header">
+                  <div className="hdr-dropdown-header-title">
+                    <i className="fa-solid fa-shield-heart" style={{ color: '#10b981' }}></i>
+                    <span>{t('hdr_cluster_title')}</span>
+                  </div>
+                  <span className="hdr-dropdown-badge">{t('hdr_cluster_status')}</span>
+                </div>
+
+                <div className="hdr-dropdown-body">
+                  {/* Action 1: Diagnostic */}
+                  <button
+                    type="button"
+                    className="hdr-dropdown-item"
+                    onClick={() => {
+                      setShowClusterMenu(false);
+                      handleFix();
+                    }}
+                  >
+                    <div className="hdr-item-icon bg-emerald">
+                      <i className="fa-solid fa-screwdriver-wrench"></i>
+                    </div>
+                    <div className="hdr-item-content">
+                      <span className="hdr-item-title">{t('hdr_engine_audit')}</span>
+                      <span className="hdr-item-desc">{t('hdr_engine_audit_desc')}</span>
+                    </div>
+                  </button>
+
+                  {/* Action 2: Reload */}
+                  <button
+                    type="button"
+                    className="hdr-dropdown-item"
+                    onClick={() => {
+                      setShowClusterMenu(false);
+                      handleReboot();
+                    }}
+                  >
+                    <div className="hdr-item-icon bg-blue">
+                      <i className="fa-solid fa-arrows-rotate"></i>
+                    </div>
+                    <div className="hdr-item-content">
+                      <span className="hdr-item-title">{t('hdr_cluster_reload')}</span>
+                      <span className="hdr-item-desc">{t('hdr_cluster_reload_desc')}</span>
+                    </div>
+                  </button>
+                </div>
+
+                <div className="hdr-dropdown-footer">
+                  <span>HAProxy 2.8 LTS</span>
+                  <span>•</span>
+                  <span>Coraza v3 SPOA</span>
+                  <span>•</span>
+                  <span>Go Gin Core</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Utility Icons Group (Audio Alert & Fullscreen) */}
+          {setSoundEnabled && (
+            <button
+              type="button"
+              className={`hdr-icon-btn-round ${soundEnabled ? 'active' : ''}`}
+              onClick={toggleSound}
+              title={soundEnabled ? t('hdr_audio_on') : t('hdr_audio_off')}
+            >
+              <i className={`fa-solid ${soundEnabled ? 'fa-volume-high' : 'fa-volume-xmark'}`}></i>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={onOpenDemo}
-            title={lang === 'vi' ? 'Mở bộ kịch bản thực nghiệm trực quan phục vụ hội đồng nghiệm thu' : 'Open Council Demo Hub'}
-            style={{
-              padding: '5px 12px',
-              borderRadius: '8px',
-              border: '1px solid #c7d2fe',
-              background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
-              color: '#4338ca',
-              fontSize: '11.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 1px 2px rgba(67, 56, 202, 0.08)',
-              transition: 'all 0.15s ease',
-            }}
+            className="hdr-icon-btn-round"
+            onClick={toggleFullScreen}
+            title={t('hdr_fullscreen')}
           >
-            <i className="fa-solid fa-graduation-cap" style={{ color: '#4f46e5' }}></i>
-            <span>{lang === 'vi' ? 'Demo Hội Đồng' : 'Council Demo'}</span>
+            <i className="fa-solid fa-expand"></i>
           </button>
 
-          <button className="btn-link-action" onClick={handleFix}>
-            <i className="fa-solid fa-screwdriver-wrench" style={{ marginRight: '6px' }}></i>
-            {t('hdr_fix')}
-          </button>
-          <button className="btn-link-action" onClick={handleReboot}>
-            <i className="fa-solid fa-arrows-rotate" style={{ marginRight: '6px' }}></i>
-            {t('hdr_reboot')}
-          </button>
-
-          {/* User Profile & Role Badge */}
-          {user && (
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '4px 10px',
-                borderRadius: '8px',
-                background: isSuperAdmin
-                  ? 'rgba(168, 85, 247, 0.12)'
-                  : isSecOps
-                  ? 'rgba(14, 165, 233, 0.12)'
-                  : 'rgba(16, 185, 129, 0.12)',
-                border: isSuperAdmin
-                  ? '1px solid rgba(168, 85, 247, 0.3)'
-                  : isSecOps
-                  ? '1px solid rgba(14, 165, 233, 0.3)'
-                  : '1px solid rgba(16, 185, 129, 0.3)',
-              }}
+          {/* 4. Language Switcher (Compact Segmented Toggle) */}
+          <div className="hdr-lang-switch">
+            <button
+              type="button"
+              className={lang === 'vi' ? 'active' : ''}
+              onClick={() => setLanguage('vi')}
+              title="Tiếng Việt (Vietnamese)"
             >
-              <div
-                style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  background: isSuperAdmin ? '#a855f7' : isSecOps ? '#0284c7' : '#10b981',
-                  color: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                }}
-              >
-                {user.username ? user.username.charAt(0).toUpperCase() : 'U'}
+              VI
+            </button>
+            <button
+              type="button"
+              className={lang === 'en' ? 'active' : ''}
+              onClick={() => setLanguage('en')}
+              title="English (International)"
+            >
+              EN
+            </button>
+          </div>
+
+          {/* 5. Subtle Vertical Divider */}
+          <div className="hdr-v-divider"></div>
+
+          {/* 6. User Identity & RBAC Role Card */}
+          {user && (
+            <div className="hdr-user-pill">
+              <div className="hdr-user-avatar">
+                {user.username ? user.username.charAt(0).toUpperCase() : 'A'}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', lineHeight: '1.1' }}>
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>
-                  {user.username}
-                </span>
-                <span
-                  style={{
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    color: isSuperAdmin ? '#7e22ce' : isSecOps ? '#0369a1' : '#15803d',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {isSuperAdmin ? '👑 Super Admin' : isSecOps ? '🛡️ SecOps' : '📋 Auditor'}
-                </span>
+              <div className="hdr-user-meta">
+                <span className="hdr-user-name">{user.username}</span>
+                <span className={`hdr-user-role-badge ${roleClass}`}>{roleLabel}</span>
               </div>
             </div>
           )}
         </div>
       </header>
 
-      {/* Custom Enterprise Modal (Replaces ugly browser alert) */}
+      {/* Custom Enterprise Modal (Replaces browser alert) */}
       {modalState.isOpen && (
         <div
           style={{
@@ -330,13 +396,13 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
                     modalState.type === 'error'
                       ? '#fee2e2'
                       : modalState.type === 'info'
-                      ? '#e0f2fe'
+                      ? '#eff6ff'
                       : '#dcfce7',
                   color:
                     modalState.type === 'error'
                       ? '#dc2626'
                       : modalState.type === 'info'
-                      ? '#0284c7'
+                      ? '#2563eb'
                       : '#15803d',
                   display: 'flex',
                   alignItems: 'center',
@@ -359,7 +425,7 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
                   {modalState.title}
                 </h3>
                 <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>
-                  aaWAF Enterprise Orchestration
+                  DLU WAF Enterprise Orchestration
                 </span>
               </div>
             </div>
@@ -393,7 +459,7 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
                   padding: '9px 24px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: modalState.type === 'error' ? '#ef4444' : '#0284c7',
+                  background: modalState.type === 'error' ? '#ef4444' : '#2563eb',
                   color: '#ffffff',
                   fontSize: '13px',
                   fontWeight: 700,
@@ -401,7 +467,7 @@ export default function Header({ title, stats, wsConnected, soundEnabled, setSou
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
+                  boxShadow: '0 2px 4px rgba(37, 99, 235, 0.25)',
                 }}
               >
                 <span>{lang === 'vi' ? 'Đã Hiểu / Đóng' : 'Acknowledge & Close'}</span>

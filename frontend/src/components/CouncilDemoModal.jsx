@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { wafApi } from '../api/client';
 
 export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActiveTab }) {
@@ -28,6 +28,15 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
   const [geoCountry, setGeoCountry] = useState('CN');
   const [geoProbeLoading, setGeoProbeLoading] = useState(false);
   const [geoProbeResult, setGeoProbeResult] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && typeof onClose === 'function') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -296,10 +305,10 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                 padding: '12px 16px',
                 fontSize: '12.5px',
                 fontWeight: activeScenario === tab.id ? 700 : 500,
-                color: activeScenario === tab.id ? '#0284c7' : '#64748b',
+                color: activeScenario === tab.id ? '#2563eb' : '#64748b',
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeScenario === tab.id ? '2px solid #0284c7' : '2px solid transparent',
+                borderBottom: activeScenario === tab.id ? '2px solid #2563eb' : '2px solid transparent',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -439,11 +448,11 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
           {/* SCENARIO 2: WAF ATTACK SIMULATION */}
           {activeScenario === 'waf-attack' && (
             <div>
-              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px', padding: '14px', marginBottom: '18px' }}>
-                <h4 style={{ margin: '0 0 6px', fontSize: '13.5px', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '14px', marginBottom: '18px' }}>
+                <h4 style={{ margin: '0 0 6px', fontSize: '13.5px', color: '#1d4ed8', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <i className="fa-solid fa-shield-halved"></i> Kiểm toán Coraza SPOA WAF Engine:
                 </h4>
-                <p style={{ margin: 0, fontSize: '12px', color: '#0284c7', lineHeight: 1.5 }}>
+                <p style={{ margin: 0, fontSize: '12px', color: '#2563eb', lineHeight: 1.5 }}>
                   Gửi payload tấn công chuẩn OWASP Top 10 qua HAProxy reverse proxy. Coraza SPOA sẽ phân tích và chặn đứng tức thì với mã <code>403 Forbidden</code>, đồng thời ghi lại đầy đủ bằng chứng giám định số (Digital Forensics) vào SQLite.
                 </p>
               </div>
@@ -465,9 +474,9 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                       style={{
                         padding: '10px 12px',
                         borderRadius: '8px',
-                        border: attackType === atk.id ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                        background: attackType === atk.id ? '#e0f2fe' : '#ffffff',
-                        color: attackType === atk.id ? '#0369a1' : '#334155',
+                        border: attackType === atk.id ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                        background: attackType === atk.id ? '#dbeafe' : '#ffffff',
+                        color: attackType === atk.id ? '#1d4ed8' : '#334155',
                         fontWeight: attackType === atk.id ? 700 : 500,
                         fontSize: '12px',
                         cursor: 'pointer',
@@ -492,7 +501,7 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                     padding: '9px 18px',
                     borderRadius: '6px',
                     border: 'none',
-                    background: '#0284c7',
+                    background: '#2563eb',
                     color: '#ffffff',
                     fontWeight: 700,
                     fontSize: '12.5px',
@@ -585,12 +594,12 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
           {/* SCENARIO 4: TARGET-SPECIFIC SUPPRESSION DEMO */}
           {activeScenario === 'target-suppress' && (
             <div>
-              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px', padding: '14px', marginBottom: '18px' }}>
-                <h4 style={{ margin: '0 0 6px', fontSize: '13.5px', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '14px', marginBottom: '18px' }}>
+                <h4 style={{ margin: '0 0 6px', fontSize: '13.5px', color: '#1d4ed8', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <i className="fa-solid fa-bullseye"></i> Mục đích chứng minh trước Hội đồng:
                 </h4>
-                <p style={{ margin: 0, fontSize: '12px', color: '#0284c7', lineHeight: 1.5 }}>
-                  Chứng minh năng lực <strong>Triệt tiêu Cảnh Báo Giả cấp sâu (Fine-Grained CRS Tuning)</strong>: Khác với WAF cơ bản chỉ biết tắt nguyên cả Rule ID trên URL, aaWAF Enterprise sinh chỉ thị <code>ctl:ruleRemoveTargetById</code> để chỉ miễn trừ tham số bị nhận nhầm, bảo toàn an ninh tuyệt đối cho các tham số khác.
+                <p style={{ margin: 0, fontSize: '12px', color: '#2563eb', lineHeight: 1.5 }}>
+                  Chứng minh năng lực <strong>Triệt tiêu Cảnh Báo Giả cấp sâu (Fine-Grained CRS Tuning)</strong>: Khác với WAF cơ bản chỉ biết tắt nguyên cả Rule ID trên URL, DLU WAF Enterprise sinh chỉ thị <code>ctl:ruleRemoveTargetById</code> để chỉ miễn trừ tham số bị nhận nhầm, bảo toàn an ninh tuyệt đối cho các tham số khác.
                 </p>
               </div>
 
@@ -618,7 +627,7 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#0369a1', fontWeight: 700, marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', color: '#1d4ed8', fontWeight: 700, marginBottom: '6px' }}>
                     Tham số cần bỏ qua
                   </label>
                   <input
@@ -626,7 +635,7 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                     value={suppressParam}
                     onChange={(e) => setSuppressParam(e.target.value)}
                     placeholder="ARGS:content"
-                    style={{ width: '100%', height: '36px', padding: '0 10px', borderRadius: '6px', border: '1px solid #7dd3fc', fontSize: '13px', fontFamily: 'monospace', fontWeight: 700, color: '#0284c7' }}
+                    style={{ width: '100%', height: '36px', padding: '0 10px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '13px', fontFamily: 'monospace', fontWeight: 700, color: '#2563eb' }}
                   />
                 </div>
               </div>
@@ -640,7 +649,7 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                     padding: '9px 18px',
                     borderRadius: '6px',
                     border: 'none',
-                    background: '#0284c7',
+                    background: '#2563eb',
                     color: '#ffffff',
                     fontWeight: 700,
                     fontSize: '12.5px',
@@ -783,9 +792,9 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                       style={{
                         padding: '6px 12px',
                         borderRadius: '6px',
-                        border: geoCountry === c.code ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
-                        background: geoCountry === c.code ? '#e0f2fe' : '#ffffff',
-                        color: geoCountry === c.code ? '#0369a1' : '#334155',
+                        border: geoCountry === c.code ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                        background: geoCountry === c.code ? '#dbeafe' : '#ffffff',
+                        color: geoCountry === c.code ? '#1d4ed8' : '#334155',
                         fontWeight: 600,
                         fontSize: '12px',
                         cursor: 'pointer',
@@ -825,7 +834,7 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                       padding: '8px 18px',
                       borderRadius: '6px',
                       border: 'none',
-                      background: '#0284c7',
+                      background: '#2563eb',
                       color: '#ffffff',
                       fontWeight: 700,
                       fontSize: '12.5px',
@@ -858,7 +867,7 @@ export default function CouncilDemoModal({ isOpen, onClose, onRefresh, setActive
                   </div>
                   {geoProbeResult.details && (
                     <div style={{ fontSize: '11px', background: 'rgba(0,0,0,0.04)', padding: '8px 10px', borderRadius: '6px', fontFamily: 'monospace', color: '#475569' }}>
-                      Mã quốc gia: <b>{geoProbeResult.country}</b> | Mã phản hồi: <b>{geoProbeResult.status}</b> | Trạng thái: <b>{geoProbeResult.status === 403 ? 'Blocked by aaWAF-Geo-Fencing' : 'Clean / Allowed'}</b>
+                      Mã quốc gia: <b>{geoProbeResult.country}</b> | Mã phản hồi: <b>{geoProbeResult.status}</b> | Trạng thái: <b>{geoProbeResult.status === 403 ? 'Blocked by DLU-WAF-Geo-Fencing' : 'Clean / Allowed'}</b>
                     </div>
                   )}
                 </div>

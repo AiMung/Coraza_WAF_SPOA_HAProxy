@@ -13,4 +13,4 @@ echo "Khi kết nối hoàn tất, hãy copy link đuôi '.trycloudflare.com' đ
 echo "Nhấn Ctrl+C để dừng chia sẻ."
 echo ""
 
-docker run --rm -it --net=host cloudflare/cloudflared:latest tunnel --url http://127.0.0.1:80 --http-host-header 192.168.246.100
+docker run --rm -it --net=host cloudflare/cloudflared:latest tunnel --url https://127.0.0.1:443 --no-tls-verify --http-host-header 192.168.246.100

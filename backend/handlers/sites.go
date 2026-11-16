@@ -99,6 +99,11 @@ func pingTargetWithHealth(target string, healthPath string) (string, int, int64,
 }
 
 // fetchHAProxyStats retrieves real request counters from HAProxy's internal Prometheus/CSV stats endpoint
+var (
+	haproxyTrackerMu    sync.Mutex
+	lastHaproxyCounters = make(map[string]int64)
+)
+
 func fetchHAProxyStats() map[string]int64 {
 	stats := make(map[string]int64)
 
@@ -117,7 +122,7 @@ func fetchHAProxyStats() map[string]int64 {
 	}
 	statsPass := os.Getenv("HAPROXY_STATS_PASSWORD")
 	if statsPass == "" {
-		statsPass = "aaWAF_Stats_Secret_2026!"
+		statsPass = "DLU-WAF_Stats_Secret_2026!"
 	}
 
 	client := http.Client{Timeout: 2 * time.Second}
@@ -229,28 +234,60 @@ func GetSites(c *gin.Context) {
 		s.SSLForceRedirect = sslForceInt == 1
 		s.SSLHsts = sslHstsInt == 1
 
-		// Real-time blocked requests count from attack_logs
+		// 1. Real-time blocked requests count from attack_logs
+		cleanDomain := strings.TrimSpace(s.Domain)
+		cleanDomain = strings.TrimPrefix(cleanDomain, "http://")
+		cleanDomain = strings.TrimPrefix(cleanDomain, "https://")
+		domainHost := cleanDomain
+		if idx := strings.Index(domainHost, ":"); idx != -1 {
+			domainHost = domainHost[:idx]
+		}
+		if idx := strings.Index(domainHost, "/"); idx != -1 {
+			domainHost = domainHost[:idx]
+		}
+
 		var attackCount int64
 		_ = database.DB.QueryRow(`
 			SELECT COUNT(*) FROM attack_logs 
-			WHERE target_host LIKE ? OR (target_host = '' AND uri LIKE ?)
-		`, "%"+s.Domain+"%", "%"+s.Domain+"%").Scan(&attackCount)
+			WHERE target_host LIKE ? OR target_host LIKE ? OR (target_host = '' AND uri LIKE ?)
+			   OR (? = 1 AND (target_host = '' OR target_host = 'HAProxy Gateway' OR target_host LIKE '%192.168.246.100%' OR target_host = 'localhost' OR target_host = '127.0.0.1' OR target_host LIKE '%127.0.0.1%'))
+		`, "%"+s.Domain+"%", "%"+domainHost+"%", "%"+domainHost+"%", s.ID).Scan(&attackCount)
 		s.BlockedRequests = attackCount
 		s.AttacksBlocked = attackCount
 
-		// Real-time valid requests count forwarded through HAProxy
+		// 2. Real-time valid requests count forwarded through HAProxy with continuous delta accumulation
 		backendKey := fmt.Sprintf("backend_site_%d", s.ID)
-		validCount, ok := haproxyStats[backendKey]
-		if (!ok || validCount == 0) && s.ID == 1 {
-			validCount = haproxyStats["protected-app-backend"]
+		currentStot, _ := haproxyStats[backendKey]
+		if s.ID == 1 {
+			// Combine backend_site_1 and fallback default backend
+			currentStot += haproxyStats["protected-app-backend"]
 		}
 
-		// Enterprise live sync: 100% real-time metrics directly from HAProxy wire-speed engine
-		dbValid = validCount
-		_, _ = database.DB.Exec("UPDATE protected_sites SET valid_requests = ?, total_requests = ? WHERE id = ?", dbValid, dbValid+attackCount, s.ID)
+		haproxyTrackerMu.Lock()
+		lastStot, hasLast := lastHaproxyCounters[backendKey]
+		var delta int64 = 0
+		if !hasLast {
+			// First run after backend boot: record baseline
+			lastHaproxyCounters[backendKey] = currentStot
+		} else if currentStot >= lastStot {
+			delta = currentStot - lastStot
+			lastHaproxyCounters[backendKey] = currentStot
+		} else {
+			// HAProxy was restarted/reloaded and internal counters reset to 0
+			delta = currentStot
+			lastHaproxyCounters[backendKey] = currentStot
+		}
+		haproxyTrackerMu.Unlock()
+
+		if delta > 0 {
+			dbValid += delta
+		}
+
+		totalReqs := dbValid + attackCount
+		_, _ = database.DB.Exec("UPDATE protected_sites SET valid_requests = ?, total_requests = ? WHERE id = ?", dbValid, totalReqs, s.ID)
 
 		s.ValidRequests = dbValid
-		s.TotalRequests = dbValid + attackCount
+		s.TotalRequests = totalReqs
 
 		sites = append(sites, s)
 	}
@@ -617,6 +654,7 @@ func TestWAFSite(c *gin.Context) {
 			}
 			req.Host = domain
 			req.Header.Set("User-Agent", pb.userAgent)
+			req.Header.Set("X-Internal-WAF-Probe", "dlu-waf-verification")
 
 			res, dErr := client.Do(req)
 			if dErr == nil {
@@ -655,11 +693,24 @@ func TestWAFSite(c *gin.Context) {
 		if pb.isMalicious {
 			if wafMode == "prevention" {
 				resItem.Expected = "403 Forbidden (Blocked)"
-				if statusCode == http.StatusForbidden || strings.Contains(blockedBy, "Coraza") || strings.Contains(blockedBy, "HAProxy") || strings.Contains(blockedBy, "Scanner") {
+				isBlockedOrChallenged := statusCode == http.StatusForbidden ||
+					strings.Contains(blockedBy, "Coraza") ||
+					strings.Contains(blockedBy, "HAProxy") ||
+					strings.Contains(blockedBy, "Scanner") ||
+					strings.Contains(blockedBy, "DLU-WAF") ||
+					(statusCode == http.StatusFound && strings.Contains(blockedBy, "Challenge"))
+
+				if isBlockedOrChallenged {
 					resItem.Passed = true
-					resItem.Actual = "Blocked (403 Forbidden)"
-					resItem.Verdict = "Chặn đứng thành công"
-					resItem.Explanation = fmt.Sprintf("WAF phát hiện và kích hoạt rào chắn 403 Forbidden (%s).", blockedBy)
+					if statusCode == http.StatusFound {
+						resItem.Actual = "Challenged (302 Captcha)"
+						resItem.Verdict = "Chặn đứng & Thử thách Captcha"
+						resItem.Explanation = fmt.Sprintf("WAF kích hoạt cơ chế phòng vệ tự động (%s).", blockedBy)
+					} else {
+						resItem.Actual = "Blocked (403 Forbidden)"
+						resItem.Verdict = "Chặn đứng thành công"
+						resItem.Explanation = fmt.Sprintf("WAF phát hiện và kích hoạt rào chắn 403 Forbidden (%s).", blockedBy)
+					}
 					threatsBlocked++
 					overallPassedCount++
 				} else {

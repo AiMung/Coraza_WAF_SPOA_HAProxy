@@ -32,6 +32,8 @@ func SaveEmailSettings(c *gin.Context) {
 	if strings.HasPrefix(payload.AppPassword, "••••••••") {
 		current := services.GetEmailConfig()
 		payload.AppPassword = current.AppPassword
+	} else {
+		payload.AppPassword = strings.ReplaceAll(payload.AppPassword, " ", "")
 	}
 
 	if err := services.SaveEmailConfig(payload); err != nil {
@@ -45,11 +47,28 @@ func SaveEmailSettings(c *gin.Context) {
 // POST /api/email/send-test
 func SendTestEmail(c *gin.Context) {
 	var payload struct {
-		Recipient string `json:"recipient"`
+		Recipient   string `json:"recipient"`
+		SMTPHost    string `json:"smtp_host"`
+		SMTPPort    int    `json:"smtp_port"`
+		SenderEmail string `json:"sender_email"`
+		AppPassword string `json:"app_password"`
 	}
 	_ = c.ShouldBindJSON(&payload)
 
 	cfg := services.GetEmailConfig()
+	if payload.SMTPHost != "" {
+		cfg.SMTPHost = payload.SMTPHost
+	}
+	if payload.SMTPPort > 0 {
+		cfg.SMTPPort = payload.SMTPPort
+	}
+	if payload.SenderEmail != "" {
+		cfg.SenderEmail = payload.SenderEmail
+	}
+	if payload.AppPassword != "" && !strings.HasPrefix(payload.AppPassword, "••••••••") {
+		// Clean spaces from App Password (e.g. "agge bfrr ipvb buuj" -> "aggebfrripvbbuuj")
+		cfg.AppPassword = strings.ReplaceAll(payload.AppPassword, " ", "")
+	}
 	to := strings.TrimSpace(payload.Recipient)
 	if to == "" {
 		to = cfg.Recipient
@@ -77,11 +96,28 @@ func SendTestEmail(c *gin.Context) {
 // POST /api/email/send-report
 func SendReportEmail(c *gin.Context) {
 	var payload struct {
-		Recipient string `json:"recipient"`
+		Recipient   string `json:"recipient"`
+		SMTPHost    string `json:"smtp_host"`
+		SMTPPort    int    `json:"smtp_port"`
+		SenderEmail string `json:"sender_email"`
+		AppPassword string `json:"app_password"`
 	}
 	_ = c.ShouldBindJSON(&payload)
 
 	cfg := services.GetEmailConfig()
+	if payload.SMTPHost != "" {
+		cfg.SMTPHost = payload.SMTPHost
+	}
+	if payload.SMTPPort > 0 {
+		cfg.SMTPPort = payload.SMTPPort
+	}
+	if payload.SenderEmail != "" {
+		cfg.SenderEmail = payload.SenderEmail
+	}
+	if payload.AppPassword != "" && !strings.HasPrefix(payload.AppPassword, "••••••••") {
+		cfg.AppPassword = strings.ReplaceAll(payload.AppPassword, " ", "")
+	}
+
 	to := strings.TrimSpace(payload.Recipient)
 	if to == "" {
 		to = cfg.Recipient

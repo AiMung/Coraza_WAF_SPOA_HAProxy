@@ -1,16 +1,19 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const ModalContext = createContext();
 
 export function ModalProvider({ children }) {
+  const { lang } = useLanguage();
+
   const [modalState, setModalState] = useState({
     isOpen: false,
     type: 'confirm', // 'confirm' or 'alert'
     variant: 'danger', // 'danger', 'warning', 'info', 'success'
     title: '',
     message: '',
-    confirmText: 'Xác Nhận',
-    cancelText: 'Hủy Bỏ',
+    confirmText: '',
+    cancelText: '',
     resolve: null,
   });
 
@@ -18,10 +21,10 @@ export function ModalProvider({ children }) {
   const toastIdRef = useRef(0);
 
   const confirm = useCallback(({
-    title = 'Xác Nhận Hành Động',
-    message = 'Bạn có chắc chắn muốn thực hiện thao tác này?',
-    confirmText = 'Xác Nhận',
-    cancelText = 'Hủy Bỏ',
+    title,
+    message,
+    confirmText,
+    cancelText,
     variant = 'danger'
   }) => {
     return new Promise((resolve) => {
@@ -29,19 +32,19 @@ export function ModalProvider({ children }) {
         isOpen: true,
         type: 'confirm',
         variant,
-        title,
-        message,
-        confirmText,
-        cancelText,
+        title: title || (lang === 'en' ? 'Confirm Action' : 'Xác Nhận Hành Động'),
+        message: message || (lang === 'en' ? 'Are you sure you want to proceed with this operation?' : 'Bạn có chắc chắn muốn thực hiện thao tác này?'),
+        confirmText: confirmText || (lang === 'en' ? 'Confirm' : 'Xác Nhận'),
+        cancelText: cancelText || (lang === 'en' ? 'Cancel' : 'Hủy Bỏ'),
         resolve,
       });
     });
-  }, []);
+  }, [lang]);
 
   const alert = useCallback(({
-    title = 'Thông Báo',
+    title,
     message = '',
-    confirmText = 'Đồng Ý',
+    confirmText,
     variant = 'info'
   }) => {
     return new Promise((resolve) => {
@@ -49,14 +52,14 @@ export function ModalProvider({ children }) {
         isOpen: true,
         type: 'alert',
         variant,
-        title,
+        title: title || (lang === 'en' ? 'System Notification' : 'Thông Báo Hệ Thống'),
         message,
-        confirmText,
+        confirmText: confirmText || (lang === 'en' ? 'OK' : 'Đồng Ý'),
         cancelText: '',
         resolve,
       });
     });
-  }, []);
+  }, [lang]);
 
   const showToast = useCallback((message, type = 'info', duration = 3500) => {
     const id = ++toastIdRef.current;
@@ -73,40 +76,66 @@ export function ModalProvider({ children }) {
     setModalState((prev) => ({ ...prev, isOpen: false, resolve: null }));
   };
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && modalState.isOpen) {
+        handleClose(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [modalState.isOpen]);
+
   const getVariantStyles = (variant) => {
     switch (variant) {
       case 'danger':
         return {
           icon: 'fa-solid fa-triangle-exclamation',
-          iconBg: 'rgba(239, 68, 68, 0.15)',
-          iconColor: '#ef4444',
-          btnBg: '#ef4444',
-          btnHover: '#dc2626',
+          iconBg: 'rgba(239, 68, 68, 0.16)',
+          iconBorder: 'rgba(239, 68, 68, 0.35)',
+          iconColor: '#f87171',
+          accentBar: 'linear-gradient(90deg, #ef4444 0%, #f43f5e 100%)',
+          btnBg: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+          btnHover: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
+          glow: 'rgba(239, 68, 68, 0.35)',
+          btnIcon: 'fa-solid fa-trash-can',
         };
       case 'warning':
         return {
           icon: 'fa-solid fa-circle-exclamation',
-          iconBg: 'rgba(245, 158, 11, 0.15)',
-          iconColor: '#f59e0b',
-          btnBg: '#f59e0b',
-          btnHover: '#d97706',
+          iconBg: 'rgba(245, 158, 11, 0.16)',
+          iconBorder: 'rgba(245, 158, 11, 0.35)',
+          iconColor: '#fbbf24',
+          accentBar: 'linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%)',
+          btnBg: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+          btnHover: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+          glow: 'rgba(245, 158, 11, 0.35)',
+          btnIcon: 'fa-solid fa-right-from-bracket',
         };
       case 'success':
         return {
           icon: 'fa-solid fa-circle-check',
-          iconBg: 'rgba(16, 185, 129, 0.15)',
-          iconColor: '#10b981',
-          btnBg: '#10b981',
-          btnHover: '#059669',
+          iconBg: 'rgba(16, 185, 129, 0.16)',
+          iconBorder: 'rgba(16, 185, 129, 0.35)',
+          iconColor: '#34d399',
+          accentBar: 'linear-gradient(90deg, #10b981 0%, #34d399 100%)',
+          btnBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+          btnHover: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+          glow: 'rgba(16, 185, 129, 0.35)',
+          btnIcon: 'fa-solid fa-check',
         };
       case 'info':
       default:
         return {
           icon: 'fa-solid fa-circle-info',
-          iconBg: 'rgba(2, 132, 199, 0.15)',
-          iconColor: '#0284c7',
-          btnBg: '#0284c7',
-          btnHover: '#0369a1',
+          iconBg: 'rgba(14, 165, 233, 0.16)',
+          iconBorder: 'rgba(14, 165, 233, 0.35)',
+          iconColor: '#38bdf8',
+          accentBar: 'linear-gradient(90deg, #2563eb 0%, #60a5fa 100%)',
+          btnBg: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+          btnHover: 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)',
+          glow: 'rgba(14, 165, 233, 0.35)',
+          btnIcon: 'fa-solid fa-check',
         };
     }
   };
@@ -114,77 +143,96 @@ export function ModalProvider({ children }) {
   const currentStyles = getVariantStyles(modalState.variant);
 
   return (
-    <ModalContext.Provider value={{ confirm, alert, showToast }}>
+    <ModalContext.Provider value={{ confirm, alert, showAlert: alert, showConfirm: confirm, showToast }}>
       {children}
 
-      {/* Modern Glassmorphic Confirmation / Alert Dialog */}
+      {/* Modern Ultra-Polished Glassmorphic Confirmation / Alert Dialog */}
       {modalState.isOpen && (
         <div
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 99999,
+            zIndex: 2147483647,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: 'rgba(11, 15, 25, 0.75)',
-            backdropFilter: 'blur(8px)',
-            animation: 'fadeIn 0.18s ease-out',
-            padding: '16px',
+            backgroundColor: 'rgba(7, 11, 20, 0.82)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            animation: 'fadeInModal 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+            padding: '20px',
           }}
           onClick={() => handleClose(false)}
         >
           <div
             style={{
+              position: 'relative',
               width: '100%',
-              maxWidth: '440px',
-              backgroundColor: '#1e293b',
+              maxWidth: '470px',
+              background: 'linear-gradient(145deg, #1e293b 0%, #0f172a 100%)',
               color: '#f8fafc',
-              borderRadius: '16px',
+              borderRadius: '18px',
               border: '1px solid rgba(255, 255, 255, 0.1)',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05)',
-              padding: '24px',
+              boxShadow: `0 25px 60px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -8px ${currentStyles.glow}`,
+              padding: '28px 26px 24px',
               transform: 'scale(1)',
-              animation: 'modalScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+              overflow: 'hidden',
+              animation: 'modalScaleIn 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', marginBottom: '18px' }}>
+            {/* Top Glowing Accent Line */}
+            <div
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: '3.5px',
+                background: currentStyles.accentBar,
+                boxShadow: `0 2px 10px ${currentStyles.glow}`,
+              }}
+            />
+
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '18px', marginBottom: '22px' }}>
               <div
                 style={{
-                  width: '46px',
-                  height: '46px',
-                  borderRadius: '12px',
+                  width: '52px',
+                  height: '52px',
+                  borderRadius: '14px',
                   backgroundColor: currentStyles.iconBg,
+                  border: `1px solid ${currentStyles.iconBorder}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0,
+                  boxShadow: `0 8px 20px -4px ${currentStyles.glow}`,
                 }}
               >
                 <i
                   className={currentStyles.icon}
-                  style={{ color: currentStyles.iconColor, fontSize: '22px' }}
+                  style={{ color: currentStyles.iconColor, fontSize: '24px' }}
                 ></i>
               </div>
               <div style={{ flex: 1 }}>
                 <h3
                   style={{
                     margin: 0,
-                    fontSize: '17px',
+                    fontSize: '18px',
                     fontWeight: 700,
-                    color: '#f8fafc',
-                    letterSpacing: '-0.01em',
+                    color: '#ffffff',
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1.3,
                   }}
                 >
                   {modalState.title}
                 </h3>
                 <p
                   style={{
-                    margin: '8px 0 0',
-                    fontSize: '13.5px',
+                    margin: '10px 0 0',
+                    fontSize: '14px',
                     color: '#94a3b8',
-                    lineHeight: '1.5',
+                    lineHeight: '1.6',
                   }}
                 >
                   {modalState.message}
@@ -196,8 +244,11 @@ export function ModalProvider({ children }) {
               style={{
                 display: 'flex',
                 justifyContent: 'flex-end',
-                gap: '10px',
-                marginTop: '24px',
+                alignItems: 'center',
+                gap: '12px',
+                marginTop: '26px',
+                paddingTop: '16px',
+                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
               }}
             >
               {modalState.type === 'confirm' && (
@@ -205,41 +256,65 @@ export function ModalProvider({ children }) {
                   type="button"
                   onClick={() => handleClose(false)}
                   style={{
-                    padding: '9px 18px',
-                    borderRadius: '8px',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    padding: '10px 20px',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
                     backgroundColor: 'rgba(255, 255, 255, 0.05)',
                     color: '#cbd5e1',
                     fontSize: '13.5px',
                     fontWeight: 600,
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'all 0.18s ease',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
                   }}
-                  onMouseEnter={(e) => (e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.1)')}
-                  onMouseLeave={(e) => (e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.05)')}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
+                    e.currentTarget.style.color = '#ffffff';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.14)';
+                    e.currentTarget.style.color = '#cbd5e1';
+                  }}
                 >
-                  {modalState.cancelText}
+                  <i className="fa-solid fa-xmark" style={{ fontSize: '13px', opacity: 0.8 }}></i>
+                  <span>{modalState.cancelText}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => handleClose(true)}
                 style={{
-                  padding: '9px 20px',
-                  borderRadius: '8px',
+                  padding: '10px 22px',
+                  borderRadius: '10px',
                   border: 'none',
-                  backgroundColor: currentStyles.btnBg,
+                  background: currentStyles.btnBg,
                   color: '#ffffff',
                   fontSize: '13.5px',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  boxShadow: `0 4px 12px ${currentStyles.iconBg}`,
-                  transition: 'all 0.15s ease',
+                  boxShadow: `0 4px 16px ${currentStyles.glow}`,
+                  transition: 'all 0.18s ease',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
                 }}
-                onMouseEnter={(e) => (e.target.style.backgroundColor = currentStyles.btnHover)}
-                onMouseLeave={(e) => (e.target.style.backgroundColor = currentStyles.btnBg)}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = currentStyles.btnHover;
+                  e.currentTarget.style.transform = 'translateY(-1px)';
+                  e.currentTarget.style.boxShadow = `0 6px 20px ${currentStyles.glow}`;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = currentStyles.btnBg;
+                  e.currentTarget.style.transform = 'translateY(0)';
+                  e.currentTarget.style.boxShadow = `0 4px 16px ${currentStyles.glow}`;
+                }}
               >
-                {modalState.confirmText}
+                <i className={modalState.type === 'confirm' ? currentStyles.btnIcon : 'fa-solid fa-check'} style={{ fontSize: '13px' }}></i>
+                <span>{modalState.confirmText}</span>
               </button>
             </div>
           </div>
@@ -251,12 +326,12 @@ export function ModalProvider({ children }) {
         <div
           style={{
             position: 'fixed',
-            top: '20px',
-            right: '20px',
+            top: '24px',
+            right: '24px',
             zIndex: 100000,
             display: 'flex',
             flexDirection: 'column',
-            gap: '10px',
+            gap: '12px',
             pointerEvents: 'none',
           }}
         >
@@ -269,22 +344,23 @@ export function ModalProvider({ children }) {
                   pointerEvents: 'auto',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px 18px',
-                  borderRadius: '10px',
-                  backgroundColor: '#0f172a',
+                  gap: '14px',
+                  padding: '14px 20px',
+                  borderRadius: '12px',
+                  background: 'linear-gradient(145deg, #1e293b 0%, #0f172a 100%)',
                   color: '#f8fafc',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
-                  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)',
-                  fontSize: '13px',
+                  borderLeft: `4px solid ${styles.iconColor}`,
+                  boxShadow: '0 12px 30px -5px rgba(0, 0, 0, 0.65)',
+                  fontSize: '13.5px',
                   fontWeight: 600,
-                  animation: 'toastSlideIn 0.25s ease-out',
-                  minWidth: '280px',
-                  maxWidth: '420px',
+                  animation: 'toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+                  minWidth: '290px',
+                  maxWidth: '440px',
                 }}
               >
-                <i className={styles.icon} style={{ color: styles.iconColor, fontSize: '16px' }}></i>
-                <span style={{ flex: 1 }}>{t.message}</span>
+                <i className={styles.icon} style={{ color: styles.iconColor, fontSize: '18px' }}></i>
+                <span style={{ flex: 1, lineHeight: 1.4 }}>{t.message}</span>
               </div>
             );
           })}

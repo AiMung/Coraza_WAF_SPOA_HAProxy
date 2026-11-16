@@ -9,10 +9,28 @@ TARGET_HOST=${1:-"127.0.0.1"}
 DURATION=${2:-5} # 5 giây mỗi bài test
 CONCURRENCY=${3:-20} # 20 kết nối đồng thời
 
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PROJECT_DIR=$(cd "$SCRIPT_DIR/.." && pwd)
+BLACKLIST_FILE="$PROJECT_DIR/haproxy/rules/blacklist.ips"
+
 echo "=============================================================================="
 echo "🚀 BẮT ĐẦU ĐO ĐẠC THỰC NGHIỆM HIỆU NĂNG aaWAF TẠI: http://${TARGET_HOST}"
 echo "⏱️  Thời lượng mỗi kịch bản: ${DURATION}s | Số luồng đồng thời: ${CONCURRENCY}"
 echo "=============================================================================="
+
+# Kiểm tra tình trạng kết nối tới WAF Gateway trước khi test
+if ! curl -s -m 2 "http://${TARGET_HOST}/" >/dev/null 2>&1; then
+    echo "⚠️  CẢNH BÁO: Không thể kết nối tới http://${TARGET_HOST}!"
+    echo "   Đang kiểm tra Docker container haproxy..."
+    if docker ps -a | grep -q "haproxy"; then
+        docker restart haproxy >/dev/null 2>&1
+        sleep 2
+    fi
+    if ! curl -s -m 2 "http://${TARGET_HOST}/" >/dev/null 2>&1; then
+        echo "❌ LỖI: Cổng http://${TARGET_HOST} vẫn chưa khả dụng. Vui lòng kiểm tra Docker container 'haproxy'."
+        exit 1
+    fi
+fi
 
 run_load_test() {
     local TARGET_URL="$1"
@@ -101,14 +119,18 @@ IFS='|' read -r RPS_SQLI AVG_SQLI P95_SQLI P99_SQLI ACC_SQLI <<< "$RES_SQLI"
 
 # 3. L4 Blacklist Fast-Path Drop
 echo -e "[3/3] Đang đo đạc: Kịch bản Chặn IP Tầng 4 (HAProxy L4 Fast-Path Blacklist)..."
-echo "172.18.0.1" >> ./haproxy/rules/blacklist.ips
-docker kill -s USR2 haproxy >/dev/null 2>&1
-sleep 0.5
+mkdir -p "$(dirname "$BLACKLIST_FILE")"
+touch "$BLACKLIST_FILE"
+echo "172.18.0.1" >> "$BLACKLIST_FILE"
+echo "127.0.0.1" >> "$BLACKLIST_FILE"
+docker kill --signal=HUP haproxy >/dev/null 2>&1
+sleep 0.8
 RES_L4=$(run_load_test "http://${TARGET_HOST}/" "" "403")
 IFS='|' read -r RPS_L4 AVG_L4 P95_L4 P99_L4 ACC_L4 <<< "$RES_L4"
 # Hoàn trả lại trạng thái ban đầu
-sed -i '/172.18.0.1/d' ./haproxy/rules/blacklist.ips
-docker kill -s USR2 haproxy >/dev/null 2>&1
+sed -i '/172.18.0.1/d' "$BLACKLIST_FILE"
+sed -i '/127.0.0.1/d' "$BLACKLIST_FILE"
+docker kill --signal=HUP haproxy >/dev/null 2>&1
 sleep 0.5
 
 echo -e "\n=============================================================================="

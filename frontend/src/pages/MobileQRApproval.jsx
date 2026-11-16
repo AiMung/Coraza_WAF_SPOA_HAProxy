@@ -56,12 +56,14 @@ export default function MobileQRApproval() {
     if (!ticketId || approving) return;
 
     if (!selectedMatch) {
-      alert('Vui lòng chọn Số Đối Chiếu hiển thị trên màn hình Desktop để xác nhận vị trí của bạn!');
+      setStatus('error');
+      setStatusMsg('Vui lòng chọn Số Đối Chiếu hiển thị trên màn hình Desktop để xác nhận vị trí của bạn!');
       return;
     }
 
     if (!securityPin.trim()) {
-      alert('Vui lòng nhập Mã PIN Bảo Mật hoặc Mật Khẩu Quản Trị để xác thực quyền truy cập!');
+      setStatus('error');
+      setStatusMsg('Vui lòng nhập Mã PIN Bảo Mật hoặc Mật Khẩu Quản Trị để xác thực quyền truy cập!');
       return;
     }
 
@@ -152,7 +154,7 @@ export default function MobileQRApproval() {
         </div>
 
         <h1 style={{ fontSize: '1.4rem', fontWeight: 800, margin: '0 0 0.3rem', letterSpacing: '-0.02em', color: '#fff' }}>
-          aaWAF SOC Mobile
+          DLU-WAF SOC Mobile
         </h1>
         <p style={{ fontSize: '0.825rem', color: '#94a3b8', margin: '0 0 1.35rem' }}>
           Xác Thực Ủy Quyền Đăng Nhập Di Động (Zero-Trust 2FA)
@@ -336,7 +338,7 @@ export default function MobileQRApproval() {
                   border: 'none',
                   background: !selectedMatch
                     ? 'rgba(100, 116, 139, 0.4)'
-                    : 'linear-gradient(135deg, #0284c7, #2563eb)',
+                    : 'linear-gradient(135deg, #2563eb, #2563eb)',
                   color: '#fff',
                   fontSize: '0.925rem',
                   fontWeight: 700,

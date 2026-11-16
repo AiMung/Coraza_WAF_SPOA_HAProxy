@@ -267,7 +267,7 @@ func ValidateTOTP(secret, code string) bool {
 }
 
 func GenerateTOTPURI(username, secret string) string {
-	issuer := "aaWAF Enterprise"
+	issuer := "DLU WAF Enterprise"
 	label := url.PathEscape(fmt.Sprintf("%s:%s", issuer, username))
 	return fmt.Sprintf("otpauth://totp/%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
 		label, secret, url.QueryEscape(issuer))
@@ -531,6 +531,7 @@ func AuthRequired() gin.HandlerFunc {
 
 		// Inject into context
 		c.Set("username", claims.Subject)
+		c.Set("user", claims.Subject)
 		c.Set("role", claims.Role)
 		c.Set("token_id", claims.TokenID)
 		c.Set("token_exp", claims.ExpiresAt)
@@ -1306,11 +1307,29 @@ func extractToken(c *gin.Context) string {
 	return ""
 }
 
+// GetUsernameFromContext extracts username reliably from context or active JWT token
+func GetUsernameFromContext(c *gin.Context) string {
+	if u := c.GetString("username"); u != "" {
+		return u
+	}
+	if u := c.GetString("user"); u != "" {
+		return u
+	}
+	token := extractToken(c)
+	if token != "" {
+		claims, _, valid := ValidateJWT(token, c)
+		if valid && claims != nil && claims.Subject != "" {
+			return claims.Subject
+		}
+	}
+	return ""
+}
+
 // --- 2FA (Two-Factor Authentication / TOTP Google Authenticator) Handlers ---
 
 // GET /api/auth/2fa/status
 func Get2FAStatus(c *gin.Context) {
-	username := c.GetString("user")
+	username := GetUsernameFromContext(c)
 	if username == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Chưa xác thực"})
 		return
@@ -1326,7 +1345,7 @@ func Get2FAStatus(c *gin.Context) {
 
 // GET /api/auth/2fa/setup
 func Setup2FA(c *gin.Context) {
-	username := c.GetString("user")
+	username := GetUsernameFromContext(c)
 	if username == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Chưa xác thực"})
 		return
@@ -1338,14 +1357,14 @@ func Setup2FA(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"secret":       secret,
 		"otpauth_url":  otpauthURL,
-		"issuer":       "aaWAF Enterprise",
+		"issuer":       "DLU WAF Enterprise",
 		"account_name": username,
 	})
 }
 
 // POST /api/auth/2fa/enable
 func Enable2FA(c *gin.Context) {
-	username := c.GetString("user")
+	username := GetUsernameFromContext(c)
 	if username == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Chưa xác thực"})
 		return
@@ -1380,7 +1399,7 @@ func Enable2FA(c *gin.Context) {
 
 // POST /api/auth/2fa/disable
 func Disable2FA(c *gin.Context) {
-	username := c.GetString("user")
+	username := GetUsernameFromContext(c)
 	if username == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Chưa xác thực"})
 		return

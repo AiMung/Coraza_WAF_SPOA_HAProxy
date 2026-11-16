@@ -12,7 +12,7 @@ COPY . .
 RUN go mod tidy
 
 # Build with CGO for SQLite3 support
-RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o /app/server main.go
+RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o /app/server .
 
 # Final Runtime Image
 FROM alpine:3.20

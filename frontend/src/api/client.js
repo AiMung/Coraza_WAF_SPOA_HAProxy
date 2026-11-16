@@ -72,8 +72,9 @@ export const wafApi = {
   detectTelegramChatId: (token) => apiGet('/telegram/detect-chat-id' + (token ? '?token=' + encodeURIComponent(token) : '')),
   emailSettings: () => apiGet('/email/settings'),
   saveEmailSettings: (payload) => apiSend('/email/settings', 'POST', payload),
-  sendTestEmail: (recipient) => apiSend('/email/send-test', 'POST', { recipient }),
-  sendReportEmail: (recipient) => apiSend('/email/send-report', 'POST', { recipient }),
+  sendTestEmail: (payload) => apiSend('/email/send-test', 'POST', typeof payload === 'string' ? { recipient: payload } : (payload || {})),
+  testEmail: (payload) => apiSend('/email/send-test', 'POST', typeof payload === 'string' ? { recipient: payload } : (payload || {})),
+  sendReportEmail: (payload) => apiSend('/email/send-report', 'POST', typeof payload === 'string' ? { recipient: payload } : (payload || {})),
   botDefense: () => apiGet('/bot-defense'),
   saveBotDefense: (payload) => apiSend('/bot-defense', 'POST', payload),
   addIpRule: (payload) => apiSend('/ip-rules', 'POST', payload),
@@ -146,6 +147,15 @@ export const wafApi = {
   ruleExclusions: () => apiGet('/rule-exclusions'),
   addRuleExclusion: (payload) => apiSend('/rule-exclusions', 'POST', payload),
   deleteRuleExclusion: (id) => apiSend(`/rule-exclusions/${id}`, 'DELETE'),
+  bulkDeleteRuleExclusions: async (ids) => {
+    try {
+      return await apiSend('/rule-exclusions/bulk-delete', 'POST', { ids });
+    } catch {
+      // Fallback: delete sequentially if bulk endpoint is not yet reloaded
+      await Promise.all(ids.map((id) => apiSend(`/rule-exclusions/${id}`, 'DELETE')));
+      return { message: 'Đã xóa các ngoại lệ đã chọn' };
+    }
+  },
   toggleRuleExclusion: (id) => apiSend(`/rule-exclusions/${id}/toggle`, 'POST'),
   // Rate Limiting & Anti-Brute Force
   rateLimitRules: () => apiGet('/rate-limit-rules'),
@@ -179,5 +189,12 @@ export const wafApi = {
   deleteGeoRule: (id) => apiSend(`/geo-rules/${id}`, 'DELETE'),
   toggleGeoRule: (id) => apiSend(`/geo-rules/${id}/toggle`, 'POST'),
   simulateGeofence: (country = 'CN') => apiSend(`/simulate-attack?type=geofence&country=${encodeURIComponent(country)}`, 'POST'),
+  // Web Terminal CLI (MobaXterm Console)
+  execTerminalCommand: (command) => apiSend('/terminal/exec', 'POST', { command }),
+  // AI WAF Anomaly Detector (Random Forest & Entropy Scoring)
+  inspectAI: (payload) => apiSend('/ai/inspect', 'POST', payload),
+  // TLS Fingerprinting (JA3 / JA4 & User-Agent Spoofing Guard)
+  inspectTLS: (payload) => apiSend('/tls/inspect', 'POST', payload),
+  getTLSSignatures: () => apiGet('/tls/signatures'),
 };
 

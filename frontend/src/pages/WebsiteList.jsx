@@ -200,6 +200,20 @@ export default function WebsiteList({ stats = {} }) {
     return () => clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (showModal) setShowModal(false);
+        else if (testModalData) setTestModalData(null);
+        else if (siteRulesModal) setSiteRulesModal(null);
+        else if (sslModalSite) setSslModalSite(null);
+        else if (showGuide) setShowGuide(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showModal, testModalData, siteRulesModal, sslModalSite, showGuide]);
+
   const filteredSites = useMemo(() => {
     return sites.filter((s) => {
       const q = searchTerm.toLowerCase().trim();
@@ -440,7 +454,7 @@ export default function WebsiteList({ stats = {} }) {
     const rows = filteredSites.map((s) => {
       const valid = Number(s.valid_requests ?? 0);
       const blocked = Number(s.blocked_requests ?? (s.attacks_blocked || 0));
-      const total = valid + blocked;
+      const total = Math.max(Number(s.total_requests ?? 0), valid + blocked);
       return [
         s.id,
         `"${(s.name || '').replace(/"/g, '""')}"`,
@@ -697,7 +711,7 @@ export default function WebsiteList({ stats = {} }) {
           <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #f1f5f9', animation: 'fadeInPanel 0.2s ease' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
               <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0284c7' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#2563eb' }}>
                   <i className="fa-solid fa-1"></i> {t('ws_step1_title')}
                 </div>
                 <p style={{ margin: '6px 0 0', fontSize: '11.5px', color: '#475569', lineHeight: 1.5 }}>
@@ -715,7 +729,7 @@ export default function WebsiteList({ stats = {} }) {
               </div>
 
               <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#7c3aed' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>
                   <i className="fa-solid fa-3"></i> {t('ws_step3_title')}
                 </div>
                 <p style={{ margin: '6px 0 0', fontSize: '11.5px', color: '#475569', lineHeight: 1.5 }}>
@@ -733,7 +747,7 @@ export default function WebsiteList({ stats = {} }) {
               <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '11px', color: '#334155', lineHeight: 1.8 }}>
                 <div style={{ color: '#64748b', marginBottom: '6px' }}>{t('ws_demo_comment1')}</div>
                 <div><span style={{ color: '#d97706', fontWeight: 600 }}>Domain:    </span><span style={{ color: '#059669', fontWeight: 700 }}>erp.company.vn</span><span style={{ color: '#64748b' }}>  (DNS A → 192.168.246.100 = WAF Gateway IP)</span></div>
-                <div><span style={{ color: '#d97706', fontWeight: 600 }}>Upstream:  </span><span style={{ color: '#0284c7', fontWeight: 700 }}>192.168.1.50:8080</span><span style={{ color: '#64748b' }}>  ({lang === 'vi' ? 'IP máy chủ LAN, ẩn hoàn toàn với Internet' : 'Private LAN origin, isolated from Internet'})</span></div>
+                <div><span style={{ color: '#d97706', fontWeight: 600 }}>Upstream:  </span><span style={{ color: '#2563eb', fontWeight: 700 }}>192.168.1.50:8080</span><span style={{ color: '#64748b' }}>  ({lang === 'vi' ? 'IP máy chủ LAN, ẩn hoàn toàn với Internet' : 'Private LAN origin, isolated from Internet'})</span></div>
                 <div><span style={{ color: '#d97706', fontWeight: 600 }}>WAF Mode:  </span><span style={{ color: '#10b981', fontWeight: 700 }}>Prevention</span><span style={{ color: '#64748b' }}>  ({lang === 'vi' ? 'Chặn đứng SQLi/XSS/LFI bằng 403' : '403 Forbidden drop on SQLi/XSS/LFI'})</span></div>
                 <div style={{ marginTop: '10px', color: '#64748b' }}>{t('ws_demo_comment2')}</div>
                 <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
@@ -741,9 +755,9 @@ export default function WebsiteList({ stats = {} }) {
                   <span style={{ color: '#94a3b8' }}> → </span>
                   <span style={{ background: '#ecfdf5', color: '#065f46', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[HAProxy :80/443]</span>
                   <span style={{ color: '#94a3b8' }}> → </span>
-                  <span style={{ background: '#f0f9ff', color: '#0369a1', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[Coraza SPOA :9000]</span>
+                  <span style={{ background: '#f0f9ff', color: '#1d4ed8', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[Coraza SPOA :9000]</span>
                   <span style={{ color: '#94a3b8' }}> → </span>
-                  <span style={{ background: '#f5f3ff', color: '#5b21b6', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[ERP Server :8080 LAN]</span>
+                  <span style={{ background: '#f1f5f9', color: '#334155', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>[ERP Server :8080 LAN]</span>
                 </div>
                 <div style={{ marginTop: '8px', color: '#64748b' }}>{t('ws_demo_comment3')}:</div>
                 <div style={{ background: '#ffffff', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
@@ -867,9 +881,9 @@ export default function WebsiteList({ stats = {} }) {
             style={{
               ...btnSmall,
               height: '34px',
-              border: '1px solid #bae6fd',
+              border: '1px solid #bfdbfe',
               background: '#f0f9ff',
-              color: '#0284c7',
+              color: '#2563eb',
             }}
           >
             <i className={`fa-solid fa-bolt ${pingingAll ? 'fa-spin' : ''}`}></i>
@@ -949,7 +963,7 @@ export default function WebsiteList({ stats = {} }) {
                   const isTestingWaf = testingWafStates[site.id];
                   const valid = Number(site.valid_requests ?? 0);
                   const blocked = Number(site.blocked_requests ?? (site.attacks_blocked || 0));
-                  const total = valid + blocked;
+                  const total = Math.max(Number(site.total_requests ?? 0), valid + blocked);
                   const blockRatio = total > 0 ? ((blocked / total) * 100).toFixed(1) : '0.0';
 
                   return (
@@ -963,7 +977,7 @@ export default function WebsiteList({ stats = {} }) {
                       <td style={tdStyle}>
                         <div style={{ fontWeight: 800, fontSize: '13px', color: '#0f172a' }}>{site.name}</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px' }}>
-                          <code style={{ fontSize: '11.5px', color: '#0284c7', fontFamily: 'var(--font-mono, monospace)', fontWeight: 600 }}>
+                          <code style={{ fontSize: '11.5px', color: '#2563eb', fontFamily: 'var(--font-mono, monospace)', fontWeight: 600 }}>
                             {site.domain}
                           </code>
                           <a
@@ -1143,7 +1157,7 @@ export default function WebsiteList({ stats = {} }) {
 
                       {/* Ping Latency */}
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <span style={{ fontWeight: 700, color: isUp ? '#0284c7' : '#dc2626', fontFamily: 'var(--font-mono, monospace)', fontSize: '11.5px' }}>
+                        <span style={{ fontWeight: 700, color: isUp ? '#2563eb' : '#dc2626', fontFamily: 'var(--font-mono, monospace)', fontSize: '11.5px' }}>
                           {isPingLoading ? <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '11px' }}></i> : latency}
                         </span>
                       </td>
@@ -1456,7 +1470,7 @@ export default function WebsiteList({ stats = {} }) {
                   }}
                   title={t('ws_test_report_download')}
                 >
-                  <i className="fa-solid fa-file-arrow-down" style={{ color: '#0284c7' }}></i>
+                  <i className="fa-solid fa-file-arrow-down" style={{ color: '#2563eb' }}></i>
                   <span>JSON</span>
                 </button>
 
@@ -1536,7 +1550,7 @@ export default function WebsiteList({ stats = {} }) {
                   <div style={{ fontSize: '10.5px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
                     {t('ws_test_avg_latency')}
                   </div>
-                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#0284c7', marginTop: '4px' }}>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#2563eb', marginTop: '4px' }}>
                     {testModalData.summary?.avg_latency_ms || testModalData.latency_ms || 1} ms
                   </div>
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
@@ -1557,7 +1571,7 @@ export default function WebsiteList({ stats = {} }) {
                   <div style={{ fontSize: '10.5px', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
                     {t('ws_test_clean_pass')}
                   </div>
-                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#7c3aed', marginTop: '4px' }}>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: '#16a34a', marginTop: '4px' }}>
                     {testModalData.summary?.legitimate_passed ? '1/1' : '0/1'}
                   </div>
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
@@ -1631,7 +1645,7 @@ export default function WebsiteList({ stats = {} }) {
                                         : vec.id === 'xss'
                                         ? '#d97706'
                                         : vec.id === 'lfi'
-                                        ? '#9333ea'
+                                        ? '#b91c1c'
                                         : vec.id === 'scanner'
                                         ? '#ea580c'
                                         : '#16a34a',
@@ -1687,7 +1701,7 @@ export default function WebsiteList({ stats = {} }) {
                                 </span>
                               </div>
                               {vec.blocked_by && (
-                                <div style={{ fontSize: '10px', color: '#7c3aed', fontWeight: 600, marginTop: '2px' }}>
+                                <div style={{ fontSize: '10px', color: '#dc2626', fontWeight: 600, marginTop: '2px' }}>
                                   {vec.blocked_by}
                                 </div>
                               )}
@@ -1695,7 +1709,7 @@ export default function WebsiteList({ stats = {} }) {
 
                             {/* Latency */}
                             <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                              <span style={{ fontWeight: 700, color: '#0284c7' }}>{vec.latency_ms} ms</span>
+                              <span style={{ fontWeight: 700, color: '#2563eb' }}>{vec.latency_ms} ms</span>
                             </td>
 
                             {/* Verdict */}
@@ -1913,7 +1927,7 @@ export default function WebsiteList({ stats = {} }) {
                       style={{
                         background: 'none',
                         border: 'none',
-                        color: '#0284c7',
+                        color: '#2563eb',
                         fontSize: '11px',
                         cursor: 'pointer',
                         fontWeight: 600,
@@ -2093,7 +2107,7 @@ export default function WebsiteList({ stats = {} }) {
                       />
                       <span>{t('ws_modal_ssl_label')}</span>
                     </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, color: '#0284c7' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, color: '#2563eb' }}>
                       <input
                         type="checkbox"
                         checked={formData.ssl_auto_acme || false}
@@ -2279,7 +2293,7 @@ export default function WebsiteList({ stats = {} }) {
                     {t('ws_ssl_title')}
                   </h3>
                   <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                    {t('ws_ssl_domain')}: <strong style={{ color: '#0284c7' }}>{sslModalSite.domain}</strong> · HAProxy TLS Termination
+                    {t('ws_ssl_domain')}: <strong style={{ color: '#2563eb' }}>{sslModalSite.domain}</strong> · HAProxy TLS Termination
                   </div>
                 </div>
               </div>
@@ -2317,7 +2331,7 @@ export default function WebsiteList({ stats = {} }) {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                   <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <i className="fa-solid fa-certificate" style={{ color: '#0284c7' }}></i>
+                    <i className="fa-solid fa-certificate" style={{ color: '#2563eb' }}></i>
                     {t('ws_ssl_status_title')}
                   </div>
                   <span
@@ -2370,9 +2384,9 @@ export default function WebsiteList({ stats = {} }) {
                     style={{
                       padding: '6px 12px',
                       borderRadius: '6px',
-                      border: '1px solid #bae6fd',
+                      border: '1px solid #bfdbfe',
                       background: '#f0f9ff',
-                      color: '#0284c7',
+                      color: '#2563eb',
                       fontSize: '11.5px',
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -2416,14 +2430,14 @@ export default function WebsiteList({ stats = {} }) {
                       padding: '14px',
                       background: '#ffffff',
                       borderRadius: '8px',
-                      border: '1px solid #bae6fd',
+                      border: '1px solid #bfdbfe',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '10px',
                       animation: 'fadeInPanel 0.2s ease',
                     }}
                   >
-                    <div style={{ fontSize: '12px', fontWeight: 800, color: '#0369a1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 800, color: '#1d4ed8', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <i className="fa-solid fa-file-shield"></i>
                       <span>{lang === 'vi' ? 'Cài Đặt Chứng Chỉ Riêng (Custom SSL .crt / .key)' : 'Install Custom SSL Certificate & Private Key'}</span>
                     </div>
@@ -2433,7 +2447,7 @@ export default function WebsiteList({ stats = {} }) {
                         <label style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
                           {lang === 'vi' ? 'Chứng Chỉ Certificate (.pem / .crt)' : 'Certificate (.pem / .crt)'}
                         </label>
-                        <label style={{ fontSize: '11px', color: '#0284c7', cursor: 'pointer', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <label style={{ fontSize: '11px', color: '#2563eb', cursor: 'pointer', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                           <i className="fa-solid fa-folder-open"></i> {lang === 'vi' ? 'Chọn file' : 'Browse file'}
                           <input
                             type="file"
@@ -2475,7 +2489,7 @@ export default function WebsiteList({ stats = {} }) {
                         <label style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
                           {lang === 'vi' ? 'Khóa Bí Mật Private Key (.key / .pem)' : 'Private Key (.key / .pem)'}
                         </label>
-                        <label style={{ fontSize: '11px', color: '#0284c7', cursor: 'pointer', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <label style={{ fontSize: '11px', color: '#2563eb', cursor: 'pointer', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                           <i className="fa-solid fa-folder-open"></i> {lang === 'vi' ? 'Chọn file' : 'Browse file'}
                           <input
                             type="file"
@@ -2537,7 +2551,7 @@ export default function WebsiteList({ stats = {} }) {
                           padding: '5px 14px',
                           borderRadius: '6px',
                           border: 'none',
-                          background: '#0284c7',
+                          background: '#2563eb',
                           color: '#ffffff',
                           fontSize: '11.5px',
                           fontWeight: 700,

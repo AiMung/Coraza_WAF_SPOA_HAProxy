@@ -5,15 +5,15 @@ import { useModal } from '../context/ModalContext';
 
 export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
   const { t } = useLanguage();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const modal = useModal();
 
   const handleLogout = async () => {
     const ok = await modal.confirm({
-      title: t('login_logout_title') || 'Xác Nhận Đăng Xuất',
-      message: t('login_logout_confirm') || 'Bạn có chắc chắn muốn kết thúc phiên làm việc quản trị?',
-      confirmText: t('btn_logout') || 'Đăng Xuất',
-      cancelText: t('btn_cancel') || 'Hủy Bỏ',
+      title: t('login_logout_title', 'Xác Nhận Đăng Xuất'),
+      message: t('login_logout_confirm', 'Bạn có chắc chắn muốn kết thúc phiên làm việc quản trị?'),
+      confirmText: t('btn_logout', 'Đăng Xuất'),
+      cancelText: t('btn_cancel', 'Hủy Bỏ'),
       variant: 'warning',
     });
     if (ok) {
@@ -29,6 +29,9 @@ export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
     { id: 'rules', icon: 'fa-solid fa-pen-ruler', label: t('nav_rules') },
     { id: 'bot', icon: 'fa-solid fa-robot', label: t('nav_bot') },
     { id: 'telegram', icon: 'fa-brands fa-telegram', label: t('nav_telegram') },
+    ...(user?.role === 'superadmin' || user?.role === 'secops'
+      ? [{ id: 'terminal', icon: 'fa-solid fa-terminal', label: t('nav_terminal') || 'Web Terminal CLI' }]
+      : []),
     { id: 'settings', icon: 'fa-solid fa-gear', label: t('nav_settings') },
   ];
 
@@ -39,8 +42,8 @@ export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
           <i className="fa-solid fa-shield-halved"></i>
         </div>
         <div>
-          <span className="brand-text">aaWAF</span>
-          <div className="brand-sub">Go · React · Coraza</div>
+          <span className="brand-text">DLU WAF</span>
+          <div className="brand-sub">Enterprise · Coraza</div>
         </div>
       </div>
 

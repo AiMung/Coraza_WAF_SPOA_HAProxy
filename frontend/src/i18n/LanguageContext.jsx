@@ -16,8 +16,11 @@ export function LanguageProvider({ children }) {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  const t = (key) => {
-    return translations[lang]?.[key] || translations.vi?.[key] || key;
+  const t = (key, fallback) => {
+    if (translations[lang]?.[key] !== undefined) return translations[lang][key];
+    if (translations.vi?.[key] !== undefined) return translations.vi[key];
+    if (fallback !== undefined) return fallback;
+    return key;
   };
 
   return (
@@ -35,7 +38,12 @@ export function useLanguage() {
     return {
       lang: fallbackLang,
       setLanguage: saveLang,
-      t: (key) => translations[fallbackLang]?.[key] || key,
+      t: (key, fallback) => {
+        if (translations[fallbackLang]?.[key] !== undefined) return translations[fallbackLang][key];
+        if (translations.vi?.[key] !== undefined) return translations.vi[key];
+        if (fallback !== undefined) return fallback;
+        return key;
+      },
     };
   }
   return context;

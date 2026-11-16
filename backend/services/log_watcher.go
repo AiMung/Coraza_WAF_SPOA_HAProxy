@@ -257,20 +257,35 @@ func processAuditLog(auditLog CorazaAuditLog, isLive bool) bool {
 		clientIP = "192.168.246.1"
 	}
 
+	// 1. Evaluate with Lightweight AI Anomaly Detector
+	aiResult := InspectWithAI(txn.Request.Method, txn.Request.URI, userAgent, payload)
+
+	// 2. Evaluate TLS Fingerprint & detect User-Agent spoofing
+	ja3Candidate := extractHeaderString(txn.Request.Headers, "ssl-ja3")
+	if ja3Candidate == "" {
+		ja3Candidate = extractHeaderString(txn.Request.Headers, "x-ja3-hash")
+	}
+	tlsResult := InspectTLSFingerprint(ja3Candidate, userAgent)
+
 	attackRecord := database.AttackLog{
-		TxnID:      txn.ID,
-		ClientIP:   clientIP,
-		Timestamp:  timestampStr,
-		Method:     txn.Request.Method,
-		URI:        txn.Request.URI,
-		UserAgent:  userAgent,
-		AttackType: attackType,
-		RuleID:     ruleID,
-		RuleMsg:    ruleMsg,
-		Action:     "DENY",
-		Status:     403,
-		RawPayload: payload,
-		TargetHost: targetHost,
+		TxnID:          txn.ID,
+		ClientIP:       clientIP,
+		Timestamp:      timestampStr,
+		Method:         txn.Request.Method,
+		URI:            txn.Request.URI,
+		UserAgent:      userAgent,
+		AttackType:     attackType,
+		RuleID:         ruleID,
+		RuleMsg:        ruleMsg,
+		Action:         "DENY",
+		Status:         403,
+		RawPayload:     payload,
+		TargetHost:     targetHost,
+		AIAnomalyScore: aiResult.AnomalyScore,
+		AIVerdict:      aiResult.Verdict,
+		JA3Fingerprint: tlsResult.JA3Hash,
+		JA3ToolName:    tlsResult.IdentifiedBy,
+		IsSpoofedUA:    tlsResult.IsSpoofed,
 	}
 
 	// Avoid duplicate insertions
@@ -280,15 +295,20 @@ func processAuditLog(auditLog CorazaAuditLog, isLive bool) bool {
 		return false
 	}
 
-	// Insert into SQLite
+	// Insert into SQLite with AI and JA3 telemetry
 	res, err := database.DB.Exec(
-		`INSERT INTO attack_logs (txn_id, client_ip, timestamp, method, uri, user_agent, attack_type, rule_id, rule_msg, action, status, raw_payload, target_host)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO attack_logs (
+			txn_id, client_ip, timestamp, method, uri, user_agent, attack_type, 
+			rule_id, rule_msg, action, status, raw_payload, target_host,
+			ai_anomaly_score, ai_verdict, ja3_fingerprint, ja3_tool_name, is_spoofed_ua
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		attackRecord.TxnID, attackRecord.ClientIP, attackRecord.Timestamp,
 		attackRecord.Method, attackRecord.URI, attackRecord.UserAgent,
 		attackRecord.AttackType, attackRecord.RuleID, attackRecord.RuleMsg,
 		attackRecord.Action, attackRecord.Status, attackRecord.RawPayload,
 		attackRecord.TargetHost,
+		attackRecord.AIAnomalyScore, attackRecord.AIVerdict,
+		attackRecord.JA3Fingerprint, attackRecord.JA3ToolName, attackRecord.IsSpoofedUA,
 	)
 	if err != nil {
 		log.Printf("[LogWatcher] SQLite Insert error for txn %s: %v", attackRecord.TxnID, err)
@@ -299,33 +319,38 @@ func processAuditLog(auditLog CorazaAuditLog, isLive bool) bool {
 	attackRecord.ID = id
 
 	if isLive {
-		log.Printf("[LogWatcher] -> Real-time Attack Captured: [%s] IP: %s | Rule: %d (%s) | URI: %s",
-			attackRecord.AttackType, attackRecord.ClientIP, attackRecord.RuleID, attackRecord.RuleMsg, attackRecord.URI)
+		log.Printf("[LogWatcher] -> Real-time Attack Captured: [%s] IP: %s | AI Score: %d (%s) | TLS: %s | URI: %s",
+			attackRecord.AttackType, attackRecord.ClientIP, attackRecord.AIAnomalyScore, attackRecord.AIVerdict, attackRecord.JA3ToolName, attackRecord.URI)
 
 		// Broadcast to WebSocket Dashboard with GeoIP enrichment
 		geo := LookupGeoIP(attackRecord.ClientIP)
 		jsonBytes, _ := json.Marshal(map[string]interface{}{
 			"event": "new_attack",
 			"data": map[string]interface{}{
-				"id":          attackRecord.ID,
-				"txn_id":      attackRecord.TxnID,
-				"client_ip":   attackRecord.ClientIP,
-				"timestamp":   attackRecord.Timestamp,
-				"method":      attackRecord.Method,
-				"uri":         attackRecord.URI,
-				"user_agent":  attackRecord.UserAgent,
-				"attack_type": attackRecord.AttackType,
-				"rule_id":     attackRecord.RuleID,
-				"rule_msg":    attackRecord.RuleMsg,
-				"action":      attackRecord.Action,
-				"status":      attackRecord.Status,
-				"raw_payload": attackRecord.RawPayload,
-				"target_host": attackRecord.TargetHost,
-				"country":     geo.Country,
-				"flag":        geo.Flag,
-				"city":        geo.City,
-				"lat":         geo.Lat,
-				"lng":         geo.Lon,
+				"id":               attackRecord.ID,
+				"txn_id":           attackRecord.TxnID,
+				"client_ip":        attackRecord.ClientIP,
+				"timestamp":        attackRecord.Timestamp,
+				"method":           attackRecord.Method,
+				"uri":              attackRecord.URI,
+				"user_agent":       attackRecord.UserAgent,
+				"attack_type":      attackRecord.AttackType,
+				"rule_id":          attackRecord.RuleID,
+				"rule_msg":         attackRecord.RuleMsg,
+				"action":           attackRecord.Action,
+				"status":           attackRecord.Status,
+				"raw_payload":      attackRecord.RawPayload,
+				"target_host":      attackRecord.TargetHost,
+				"country":          geo.Country,
+				"flag":             geo.Flag,
+				"city":             geo.City,
+				"lat":              geo.Lat,
+				"lng":              geo.Lon,
+				"ai_anomaly_score": attackRecord.AIAnomalyScore,
+				"ai_verdict":       attackRecord.AIVerdict,
+				"ja3_fingerprint":  attackRecord.JA3Fingerprint,
+				"ja3_tool_name":    attackRecord.JA3ToolName,
+				"is_spoofed_ua":    attackRecord.IsSpoofedUA,
 			},
 		})
 		BroadcastEvent(jsonBytes)

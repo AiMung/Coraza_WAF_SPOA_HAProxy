@@ -98,7 +98,7 @@ func SendDiscordAlert(webhookURL string, logItem database.AttackLog) error {
 	}
 
 	payload := map[string]interface{}{
-		"username":   "aaWAF Enterprise SOC",
+		"username":   "DLU WAF Enterprise SOC",
 		"avatar_url": "https://raw.githubusercontent.com/corazawaf/coraza/main/docs/static/img/coraza.png",
 		"embeds": []map[string]interface{}{
 			{
@@ -115,7 +115,7 @@ func SendDiscordAlert(webhookURL string, logItem database.AttackLog) error {
 					{"name": "🏢 Phòng Tuyến", "value": "Coraza SPOA v4 + HAProxy", "inline": true},
 				},
 				"footer": map[string]interface{}{
-					"text": "aaWAF Enterprise Cybersecurity Center · ISO 27001 / SOC 2 Ready",
+					"text": "DLU WAF Enterprise Cybersecurity Center · ISO 27001 / SOC 2 Ready",
 				},
 			},
 		},
@@ -151,7 +151,7 @@ func SendSlackAlert(webhookURL string, logItem database.AttackLog) error {
 	}
 
 	payload := map[string]interface{}{
-		"text": fmt.Sprintf("🚨 *[aaWAF ALERT]* Phát hiện tấn công `%s` từ IP `%s` (%s)", logItem.AttackType, logItem.ClientIP, geoStr),
+		"text": fmt.Sprintf("🚨 *[DLU WAF ALERT]* Phát hiện tấn công `%s` từ IP `%s` (%s)", logItem.AttackType, logItem.ClientIP, geoStr),
 		"attachments": []map[string]interface{}{
 			{
 				"color": "#DC2626",
@@ -165,7 +165,7 @@ func SendSlackAlert(webhookURL string, logItem database.AttackLog) error {
 					{"title": "Thời gian", "value": logItem.Timestamp, "short": true},
 					{"title": "Hệ thống bảo vệ", "value": "Coraza SPOA Layer 7 + HAProxy Gateway", "short": true},
 				},
-				"footer": "aaWAF Enterprise Cybersecurity Center",
+				"footer": "DLU WAF Enterprise Cybersecurity Center",
 			},
 		},
 	}
@@ -194,11 +194,11 @@ func SendTestDiscord(webhookURL string) error {
 	}
 
 	payload := map[string]interface{}{
-		"username":   "aaWAF Enterprise SOC",
+		"username":   "DLU WAF Enterprise SOC",
 		"avatar_url": "https://raw.githubusercontent.com/corazawaf/coraza/main/docs/static/img/coraza.png",
 		"embeds": []map[string]interface{}{
 			{
-				"title":       "✅ [aaWAF Webhook] Kết Nối Discord Thành Công!",
+				"title":       "✅ [DLU WAF Webhook] Kết Nối Discord Thành Công!",
 				"description": "Kênh thông báo Discord đã được tích hợp thành công với cụm Tường lửa Coraza SPOA WAF + HAProxy Enterprise. Các bản tin cảnh báo mối đe dọa an ninh mạng sẽ được đồng bộ theo thời gian thực.",
 				"color":       3066993, // #2ECC71 Green
 				"fields": []map[string]interface{}{
@@ -207,7 +207,7 @@ func SendTestDiscord(webhookURL string) error {
 					{"name": "Thời Gian", "value": time.Now().Format("2006-01-02 15:04:05"), "inline": true},
 				},
 				"footer": map[string]interface{}{
-					"text": "aaWAF Enterprise Cybersecurity Center",
+					"text": "DLU WAF Enterprise Cybersecurity Center",
 				},
 			},
 		},
@@ -237,7 +237,7 @@ func SendTestSlack(webhookURL string) error {
 	}
 
 	payload := map[string]interface{}{
-		"text": "✅ *[aaWAF Webhook]* Kết nối thành công tới kênh Slack! Hệ thống cảnh báo tự động sẵn sàng tiếp nhận sự kiện an ninh từ Coraza WAF SPOA.",
+		"text": "✅ *[DLU WAF Webhook]* Kết nối thành công tới kênh Slack! Hệ thống cảnh báo tự động sẵn sàng tiếp nhận sự kiện an ninh từ Coraza WAF SPOA.",
 		"attachments": []map[string]interface{}{
 			{
 				"color": "#10B981",
@@ -245,7 +245,7 @@ func SendTestSlack(webhookURL string) error {
 					{"title": "Trạng thái", "value": "🟢 Đang trực tuyến", "short": true},
 					{"title": "Cơ chế bảo vệ", "value": "Two-Tier Enforcement", "short": true},
 				},
-				"footer": "aaWAF Enterprise Cybersecurity Center",
+				"footer": "DLU WAF Enterprise Cybersecurity Center",
 			},
 		},
 	}
