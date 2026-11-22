@@ -434,6 +434,47 @@
     </footer>
 
     <script>
+    <script>
+        // Check if redirected or parameters have SQLi Auth Bypass
+        (function() {
+            const params = new URLSearchParams(window.location.search);
+            const userParam = params.get('username') || params.get('user');
+            const authCard = document.querySelector('.auth-card');
+            
+            if (userParam && /or\s*['"]?1['"]?\s*=\s*['"]?1|--|admin'/i.test(userParam)) {
+                if (authCard) {
+                    authCard.innerHTML = `
+                        <div style="background: #fef2f2; border: 2px solid #ef4444; border-radius: 12px; padding: 24px; text-align: center;">
+                            <div style="width: 56px; height: 56px; background: #fee2e2; color: #dc2626; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 16px;">
+                                <i class="fa-solid fa-lock-open"></i>
+                            </div>
+                            <h2 style="font-size: 18px; font-weight: 800; color: #991b1b; margin-bottom: 8px;">
+                                🚨 LỖ HỔNG SQLi AUTH BYPASS ĐÃ BỊ KHAI THÁC THÀNH CÔNG!
+                            </h2>
+                            <p style="font-size: 12.5px; color: #7f1d1d; line-height: 1.5; margin-bottom: 16px;">
+                                Do không có WAF ngăn chặn, mệnh đề <code>admin' OR '1'='1' --</code> đã bẻ gãy câu lệnh logic xác thực tại máy chủ cơ sở dữ liệu. Kẻ tấn công đã <strong>ĐĂNG NHẬP VỚI QUYỀN SUPERADMIN KHÔNG CẦN BIẾT MẬT KHẨU!</strong>
+                            </p>
+                            
+                            <div style="background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; padding: 14px; text-align: left; font-size: 12px; margin-bottom: 16px;">
+                                <div style="color: #64748b; font-size: 11px; margin-bottom: 4px;">Tài khoản đăng nhập trái phép:</div>
+                                <div style="font-size: 14px; font-weight: 800; color: #0f172a;"><i class="fa-solid fa-user-shield" style="color: #dc2626;"></i> SuperAdmin Nguyễn Ái Mừng (UID: 1)</div>
+                                <div style="color: #059669; font-weight: 600; font-size: 11px; margin-top: 4px;">Phiên làm việc: Quản trị viên Tối cao Toàn Quyền</div>
+                                <div style="color: #64748b; font-size: 11px; margin-top: 4px;">Quyền hạn chiếm được: Thao tác cơ sở dữ liệu điểm, tài khoản sinh viên & thư viện số.</div>
+                            </div>
+
+                            <div style="background: #fee2e2; padding: 10px; border-radius: 6px; font-size: 11.5px; color: #991b1b; text-align: left; margin-bottom: 16px;">
+                                🛡️ <strong>Minh chứng phòng thủ WAF:</strong> Khi chuyển website về <strong>DLU-WAF Prevention Mode</strong>, quy tắc <strong>OWASP CRS Rule 942260</strong> sẽ phát hiện mệnh đề <code>OR 1=1</code> và lập tức trả về mã lỗi <strong>HTTP 403 Forbidden</strong> ngay tại Gateway biên!
+                            </div>
+
+                            <a href="/login.html" style="display: inline-block; background: #dc2626; color: #ffffff; padding: 8px 18px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 12px;">
+                                <i class="fa-solid fa-rotate-left"></i> Quay Lại Trang Đăng Nhập
+                            </a>
+                        </div>
+                    `;
+                }
+            }
+        })();
+
         function applyPayload(u, p) {
             document.getElementById('usernameInput').value = u;
             document.getElementById('passwordInput').value = p;
@@ -448,7 +489,8 @@
         function applyAndSubmit(u, p) {
             document.getElementById('usernameInput').value = u;
             document.getElementById('passwordInput').value = p;
-            document.getElementById('loginForm').submit();
+            // Submit as GET query so that if WAF is bypassed, the exploit result displays on page
+            window.location.href = '/login.html?username=' + encodeURIComponent(u) + '&password=' + encodeURIComponent(p);
         }
 
         async function triggerRateLimitFlood() {

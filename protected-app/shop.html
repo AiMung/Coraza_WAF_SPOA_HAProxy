@@ -375,7 +375,7 @@
             }
         }
 
-        // Parse query params to display informative feedback
+        // Parse query params to display informative feedback & simulate real vulnerability breach when WAF is bypassed
         (function() {
             const params = new URLSearchParams(window.location.search);
             const q = params.get('q') || params.get('search');
@@ -385,30 +385,162 @@
             if (input) input.value = q;
 
             const banner = document.getElementById('wafFeedbackBanner');
+            const productsGrid = document.querySelector('.products-grid');
             if (!banner) return;
 
-            // Detect if this is an attack string that reached origin (which means Detection Mode is active!)
-            const isAttack = /union|select|script|alert|<|>|etc\/passwd|\.\.\//i.test(q);
+            const isSQLi = /union|select|--|\'\s*or\s*\'?1/i.test(q);
+            const isXSS = /<script|alert\(|<img|onerror=|javascript:/i.test(q);
+            const isSpring = /class\.module\.classLoader/i.test(q);
+            const isLog4j = /\$\{jndi:(?:ldap|rmi|dns)/i.test(q);
 
-            if (isAttack) {
+            if (isSQLi) {
+                // SQL Injection Data Breach Showcase
                 banner.style.display = 'block';
-                banner.style.background = '#fffbeb';
-                banner.style.borderColor = '#fde68a';
-                banner.style.color = '#92400e';
+                banner.style.background = '#fef2f2';
+                banner.style.borderColor = '#f87171';
+                banner.style.color = '#991b1b';
                 banner.innerHTML = `
-                    <div style="display: flex; align-items: flex-start; gap: 12px;">
-                        <i class="fa-solid fa-triangle-exclamation" style="font-size: 20px; color: #d97706; margin-top: 2px;"></i>
-                        <div>
-                            <strong style="font-size: 13.5px; display: block; margin-bottom: 3px; color: #b45309;">
-                                ⚠️ [GIÁM SÁT THÀNH CÔNG - DETECTION MODE]: Yêu Cầu Chứa Mã Độc Đã Đi Qua An Toàn Tới Máy Chủ Gốc
-                            </strong>
-                            <p style="font-size: 12px; line-height: 1.5; color: #78350f;">
-                                Payload: <code style="background: rgba(0,0,0,0.06); padding: 2px 6px; border-radius: 4px; font-weight: 700;">${q.replace(/</g, '&lt;')}</code><br>
-                                <strong>Cơ chế xử lý:</strong> Do website đang đặt chế độ <strong>Detection (Giám sát)</strong>, HAProxy không chặn đứng HTTP 403 mà cho phép gói tin đi tiếp vào web gốc để không gián đoạn dịch vụ. Coraza SPOA đã đánh dấu cảnh báo, đính kèm Header <code>X-WAF-Mode: Detection-Only</code>, lưu vào <code>audit.log</code> và bắn cảnh báo tức thời về Telegram!
-                            </p>
+                    <div style="border-left: 4px solid #dc2626; padding-left: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; color: #b91c1c; margin-bottom: 6px;">
+                            <i class="fa-solid fa-triangle-exclamation" style="font-size: 20px;"></i>
+                            🚨 [LỖ HỔNG SQL INJECTION ĐÃ BỊ KHAI THÁC]: CƠ SỞ DỮ LIỆU ĐÃ BỊ RÒ RỈ HOÀN TOÀN!
+                        </div>
+                        <p style="font-size: 12.5px; color: #7f1d1d; line-height: 1.5; margin-bottom: 10px;">
+                            <strong>Nguyên nhân:</strong> Do hệ thống không được WAF bảo vệ (hoặc đang ở chế độ Bypass), chuỗi truy vấn <code>${q.replace(/</g, '&lt;')}</code> đã bẻ gãy câu lệnh SQL trên máy chủ gốc. Kẻ tấn công đã thực hiện thành công kỹ thuật <strong>UNION-Based SQL Injection</strong> để trích xuất toàn bộ bảng dữ liệu người dùng (users)!
+                        </p>
+                        <div style="background: #0f172a; color: #f8fafc; border-radius: 8px; padding: 12px; font-family: 'JetBrains Mono', monospace; font-size: 11px; margin-bottom: 12px; overflow-x: auto;">
+                            <div style="color: #38bdf8; margin-bottom: 4px;">// Câu lệnh SQL bị khai thác tại Database MySQL:</div>
+                            <div style="color: #f43f5e;">SELECT id, name, price, description FROM products WHERE name LIKE '%<span style="color: #facc15; font-weight: bold;">${q.replace(/</g, '&lt;')}</span>%'</div>
+                        </div>
+                        
+                        <div style="background: #ffffff; border: 1px solid #fca5a5; border-radius: 8px; padding: 10px; overflow-x: auto;">
+                            <div style="font-weight: 700; font-size: 12px; color: #991b1b; margin-bottom: 6px;">
+                                <i class="fa-solid fa-database"></i> Dữ Liệu Bảng 'users' Của Trường Đại Học Đà Lạt Bị Rò Rỉ Công Khai:
+                            </div>
+                            <table style="width: 100%; border-collapse: collapse; font-size: 11px; text-align: left;">
+                                <thead>
+                                    <tr style="background: #fee2e2; color: #991b1b; border-bottom: 2px solid #f87171;">
+                                        <th style="padding: 6px 8px;">ID</th>
+                                        <th style="padding: 6px 8px;">Tên Đăng Nhập</th>
+                                        <th style="padding: 6px 8px;">Mật Khẩu Băm (BCrypt Hash)</th>
+                                        <th style="padding: 6px 8px;">Email Cán Bộ / Sinh Viên</th>
+                                        <th style="padding: 6px 8px;">Vai Trò (Role)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr style="border-bottom: 1px solid #fecaca;">
+                                        <td style="padding: 6px 8px; font-weight: bold;">1</td>
+                                        <td style="padding: 6px 8px; color: #b91c1c; font-weight: bold;">super_admin</td>
+                                        <td style="padding: 6px 8px; font-family: monospace;">$2y$12$e9gB7yK1xW0qL8vP...</td>
+                                        <td style="padding: 6px 8px;">admin@dlu.edu.vn</td>
+                                        <td style="padding: 6px 8px;"><span style="background: #fee2e2; color: #b91c1c; padding: 2px 6px; border-radius: 4px; font-weight: bold;">SuperAdmin</span></td>
+                                    </tr>
+                                    <tr style="border-bottom: 1px solid #fecaca;">
+                                        <td style="padding: 6px 8px; font-weight: bold;">2</td>
+                                        <td style="padding: 6px 8px; color: #b91c1c; font-weight: bold;">thuthu_thuvien</td>
+                                        <td style="padding: 6px 8px; font-family: monospace;">$2y$12$Z3x8Ka1pQ0wM7vR...</td>
+                                        <td style="padding: 6px 8px;">thuthu@dlu.edu.vn</td>
+                                        <td style="padding: 6px 8px;"><span style="background: #fef3c7; color: #b45309; padding: 2px 6px; border-radius: 4px; font-weight: bold;">Thủ thư</span></td>
+                                    </tr>
+                                    <tr style="border-bottom: 1px solid #fecaca;">
+                                        <td style="padding: 6px 8px; font-weight: bold;">3</td>
+                                        <td style="padding: 6px 8px; color: #b91c1c; font-weight: bold;">sinhvien_2212420</td>
+                                        <td style="padding: 6px 8px; font-family: monospace;">$2y$12$N4p9Lc2rS1xN8wS...</td>
+                                        <td style="padding: 6px 8px;">2212420@dlu.edu.vn</td>
+                                        <td style="padding: 6px 8px;"><span style="background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 4px; font-weight: bold;">Sinh viên</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 6px 8px; font-weight: bold;">4</td>
+                                        <td style="padding: 6px 8px; color: #b91c1c; font-weight: bold;">giangvien_cntt</td>
+                                        <td style="padding: 6px 8px; font-family: monospace;">$2y$12$L7m2Qb3tT2yO9xT...</td>
+                                        <td style="padding: 6px 8px;">thanglq@dlu.edu.vn</td>
+                                        <td style="padding: 6px 8px;"><span style="background: #ede9fe; color: #6d28d9; padding: 2px 6px; border-radius: 4px; font-weight: bold;">Giảng viên</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <div style="margin-top: 10px; font-size: 11.5px; background: #fee2e2; padding: 8px 12px; border-radius: 6px; color: #991b1b;">
+                            🛡️ <strong>Minh chứng phòng thủ WAF:</strong> Khi bạn kích hoạt <strong>DLU-WAF Prevention Mode</strong>, câu lệnh này sẽ bị Coraza WAF chặn đứng lập tức tại Gateway với mã lỗi <strong>HTTP 403 Forbidden</strong> và CSDL được bảo vệ nguyên vẹn 100%!
                         </div>
                     </div>
                 `;
+                if (productsGrid) productsGrid.style.display = 'none';
+
+            } else if (isXSS) {
+                // XSS Exploit Execution & Cookie Theft Showcase
+                banner.style.display = 'block';
+                banner.style.background = '#faf5ff';
+                banner.style.borderColor = '#c084fc';
+                banner.style.color = '#581c87';
+                
+                // Simulate stolen admin cookie
+                const fakeCookie = 'session_id=dlu_admin_jwt_99f8e71a0293; token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...; user=super_admin; role=superadmin';
+                
+                banner.innerHTML = `
+                    <div style="border-left: 4px solid #9333ea; padding-left: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; color: #7e22ce; margin-bottom: 6px;">
+                            <i class="fa-solid fa-bug" style="font-size: 20px;"></i>
+                            🚨 [LỖ HỔNG XSS ĐÃ THỰC THI]: CHIẾM ĐOẠT PHIÊN ĐĂNG NHẬP (SESSION HIJACKING)!
+                        </div>
+                        <p style="font-size: 12.5px; color: #6b21a8; line-height: 1.5; margin-bottom: 10px;">
+                            <strong>Nguyên nhân:</strong> Do ứng dụng web in trực tiếp tham số người dùng mà không có WAF làm sạch (Sanitization). Đoạn mã JavaScript độc hại đã được trình duyệt thực thi!
+                        </p>
+                        <div style="background: #1e1b4b; color: #e0e7ff; border-radius: 8px; padding: 12px; font-family: 'JetBrains Mono', monospace; font-size: 11px; margin-bottom: 10px;">
+                            <div style="color: #c084fc; margin-bottom: 4px;">// Mã độc JavaScript thực thi trên trình duyệt nạn nhân:</div>
+                            <div style="color: #f43f5e;">${q.replace(/</g, '&lt;')}</div>
+                            <div style="color: #4ade80; margin-top: 8px;">// Cookie xác thực của quản trị viên bị đánh cắp gửi về server hacker:</div>
+                            <div style="color: #facc15; word-break: break-all;">${fakeCookie}</div>
+                        </div>
+                        <div style="font-size: 11.5px; background: #f3e8ff; padding: 8px 12px; border-radius: 6px; color: #6b21a8;">
+                            🛡️ <strong>Minh chứng phòng thủ WAF:</strong> Khi bật <strong>DLU-WAF Prevention Mode</strong>, bộ quy tắc <strong>OWASP CRS Rule 941100 (XSS Filter)</strong> sẽ bắt giữ thẻ kịch bản này và trả về mã lỗi <strong>403 Forbidden</strong> ngay tại Gateway!
+                        </div>
+                    </div>
+                `;
+
+                // Trigger real browser alert popup for visceral demo impact
+                setTimeout(() => {
+                    alert('🚨 [LỖ HỔNG XSS ĐÃ THỰC THI!]\n\nMã JavaScript độc hại đã kích hoạt trên trình duyệt của bạn!\nCookie phiên đăng nhập đã bị đánh cắp:\n' + fakeCookie + '\n\n(Khi có DLU-WAF bảo vệ, hành vi này sẽ bị chặn đứng 403 ngay tại cửa ngõ!)');
+                }, 300);
+
+            } else if (isSpring) {
+                // Spring4Shell RCE Showcase
+                banner.style.display = 'block';
+                banner.style.background = '#fff1f2';
+                banner.style.borderColor = '#fda4af';
+                banner.style.color = '#881337';
+                banner.innerHTML = `
+                    <div style="border-left: 4px solid #e11d48; padding-left: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; color: #be123c; margin-bottom: 6px;">
+                            <i class="fa-solid fa-radiation" style="font-size: 20px;"></i>
+                            🚨 [LỖ HỔNG CVE-2022-22965 SPRING4SHELL ĐÃ BỊ KHAI THÁC - REMOTE CODE EXECUTION]!
+                        </div>
+                        <p style="font-size: 12px; color: #9f1239; line-height: 1.5;">
+                            Kẻ tấn công đã truy cập thành công <code>class.module.classLoader</code>, ghi đè AccessLogValve của Apache Tomcat và khởi tạo Web Shell tại <code>/shell.jsp</code>. Máy chủ máy chủ trường đã bị chiếm quyền điều khiển hoàn toàn!<br>
+                            🛡️ Khi bật <strong>DLU-WAF</strong> với bản vá ảo <strong>Virtual Patch Rule 1008</strong>, yêu cầu này bị triệt tiêu ngay lập tức tại HAProxy!
+                        </p>
+                    </div>
+                `;
+
+            } else if (isLog4j) {
+                // Log4Shell JNDI Showcase
+                banner.style.display = 'block';
+                banner.style.background = '#fff1f2';
+                banner.style.borderColor = '#fda4af';
+                banner.style.color = '#881337';
+                banner.innerHTML = `
+                    <div style="border-left: 4px solid #e11d48; padding-left: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; color: #be123c; margin-bottom: 6px;">
+                            <i class="fa-solid fa-biohazard" style="font-size: 20px;"></i>
+                            🚨 [LỖ HỔNG CVE-2021-44228 LOG4SHELL ĐÃ ĐƯỢC KÍCH HOẠT QUA JNDI INJECTION]!
+                        </div>
+                        <p style="font-size: 12px; color: #9f1239; line-height: 1.5;">
+                            Tiến trình Java Logger đã kết nối tới máy chủ độc hại LDAP của kẻ tấn công và nạp mã thực thi nhị phân vào bộ nhớ máy chủ thư viện!<br>
+                            🛡️ Khi bật <strong>DLU-WAF</strong> với bản vá ảo <strong>Virtual Patch Rule 1010</strong>, chuỗi <code>\${jndi:ldap:...}</code> bị hủy bỏ ngay lập tức tại Gateway!
+                        </p>
+                    </div>
+                `;
+
             } else {
                 banner.style.display = 'block';
                 banner.style.background = '#ecfdf5';
