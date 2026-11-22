@@ -120,9 +120,9 @@ frontend default
     acl is_waf_bypass_mode hdr_beg(host) -i {{ .Domain }}
 {{- end }}
     http-request set-var(txn.is_waf_bypass) bool(1) if is_waf_bypass_mode
-    http-request send-spoe-group coraza coraza-req if !is_whitelisted !is_waf_bypass_mode !is_waf_challenge
+    http-request send-spoe-group coraza coraza-req if !is_whitelisted !is_waf_bypass_mode !is_waf_challenge !is_waf_dashboard
 {{- else }}
-    http-request send-spoe-group coraza coraza-req if !is_whitelisted !is_waf_challenge
+    http-request send-spoe-group coraza coraza-req if !is_whitelisted !is_waf_challenge !is_waf_dashboard
 {{- end }}
 
     # SPOA Fail-Open Resilience Telemetry & SLA Tracking
@@ -252,6 +252,16 @@ backend spoe-coraza
     timeout connect 5s
     timeout server 3m
     server spoa coraza-spoa:9000
+
+# ========================================
+# Dedicated HTTPS Management Frontend (WAF Dashboard)
+# ========================================
+frontend waf_dashboard_https
+    mode http
+    bind *:8443 ssl crt /usr/local/etc/haproxy/certs/ alpn h2,http/1.1
+    http-request set-header X-Forwarded-Proto https
+    http-request set-header X-Forwarded-For %[src] if !{ req.hdr(x-forwarded-for) -m found }
+    default_backend backend_waf_internal
 
 # HAProxy Internal Prometheus/CSV Stats (accessed by waf-backend)
 listen stats

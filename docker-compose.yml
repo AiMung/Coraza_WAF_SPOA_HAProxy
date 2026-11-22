@@ -38,6 +38,7 @@ services:
       - "80:80"
       - "443:443"
       - "8404:8404"
+      - "8443:8443"
     environment:
       - TZ=Asia/Ho_Chi_Minh
       - HAPROXY_STATS_USER=admin
