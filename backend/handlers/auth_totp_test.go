@@ -48,6 +48,36 @@ func TestTOTPGenerationAndValidation(t *testing.T) {
 	}
 }
 
+func TestTOTPAtDriftedReferenceTimeAndPendingToken(t *testing.T) {
+	secret := GenerateTOTPSecret()
+	realUTCTime := time.Now().Add(9300 * time.Second)
+	code, err := ComputeTOTP(secret, realUTCTime)
+	if err != nil {
+		t.Fatalf("ComputeTOTP failed: %v", err)
+	}
+
+	if !ValidateTOTPAt(secret, code, realUTCTime) {
+		t.Errorf("ValidateTOTPAt failed for matching drifted reference time")
+	}
+	if ValidateTOTPAt(secret, code, time.Now()) {
+		t.Errorf("ValidateTOTPAt should not validate a 2.5h future code against local uncompensated clock")
+	}
+
+	tok := generatePending2FAToken("admin", "192.168.246.1")
+	if !verifyPending2FAToken(tok, "admin", "192.168.246.1") {
+		t.Errorf("Expected valid pending 2FA token to verify")
+	}
+	if verifyPending2FAToken(tok, "other", "192.168.246.1") {
+		t.Errorf("Pending 2FA token must be bound to username")
+	}
+	if verifyPending2FAToken(tok, "admin", "10.0.0.1") {
+		t.Errorf("Pending 2FA token must be bound to client IP")
+	}
+	if verifyPending2FAToken(tok+"tamper", "admin", "192.168.246.1") {
+		t.Errorf("Tampered pending 2FA token must fail")
+	}
+}
+
 func TestTurnstileTokenVerification(t *testing.T) {
 	// Test simulation tokens
 	if !VerifyTurnstileToken("cf_sim_test_token_123", "127.0.0.1") {

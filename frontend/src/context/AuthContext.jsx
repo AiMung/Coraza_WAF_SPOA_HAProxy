@@ -61,7 +61,7 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = useCallback(async (username, password, captchaId = '', captchaAnswer = '', turnstileToken = '', totpCode = '') => {
+  const login = useCallback(async (username, password, captchaId = '', captchaAnswer = '', turnstileToken = '', totpCode = '', pending2faToken = '') => {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -72,6 +72,7 @@ export function AuthProvider({ children }) {
         captcha_answer: captchaAnswer,
         turnstile_token: turnstileToken,
         totp_code: totpCode,
+        pending_2fa_token: pending2faToken,
       }),
     });
 
@@ -84,6 +85,7 @@ export function AuthProvider({ children }) {
       err.requireCaptcha = data.require_captcha;
       err.fails = data.fails;
       err.require2FA = data.require_2fa;
+      err.pending2FAToken = data.pending_2fa_token;
       throw err;
     }
 

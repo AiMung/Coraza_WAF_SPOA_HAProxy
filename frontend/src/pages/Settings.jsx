@@ -1596,6 +1596,29 @@ export default function Settings() {
                 </div>
 
                 <div style={{ padding: '16px 20px' }}>
+                  {totpStatus.ntp_synced && Math.abs(totpStatus.clock_skew_seconds || 0) > 30 && (
+                    <div
+                      style={{
+                        marginBottom: '12px',
+                        padding: '10px 14px',
+                        borderRadius: '8px',
+                        background: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        color: '#1e40af',
+                        fontSize: '12px',
+                        lineHeight: 1.5,
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '8px',
+                      }}
+                    >
+                      <i className="fa-solid fa-clock-rotate-left" style={{ marginTop: '3px', color: '#2563eb' }}></i>
+                      <div>
+                        <b>Tự động bù lệch đồng hồ VM ({Math.round((totpStatus.clock_skew_seconds || 0) / 60)} phút):</b>{' '}
+                        Hệ thống phát hiện đồng hồ máy ảo bị trôi so với giờ chuẩn quốc tế, Backend đã tự động đồng bộ qua máy chủ NTP cho Google Authenticator hoạt động chính xác. (Để đồng bộ cả giờ hệ điều hành, chạy: <code>sudo chronyc makestep</code>)
+                      </div>
+                    </div>
+                  )}
                   <div style={{ fontSize: '12.5px', color: '#475569', lineHeight: 1.6 }}>
                     {totpStatus.enabled ? (
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
@@ -3622,7 +3645,10 @@ export default function Settings() {
                   />
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px', textAlign: 'center' }}>
-                  💡 Mã này đổi mới mỗi 30 giây. Đảm bảo đồng hồ trên điện thoại của bạn đang chạy đúng giờ.
+                  💡 Mã này đổi mới mỗi 30 giây.{' '}
+                  {totpSetupData.ntp_synced
+                    ? 'Backend đã đồng bộ giờ chuẩn NTP quốc tế cho TOTP.'
+                    : 'Đảm bảo đồng hồ trên điện thoại và máy chủ đang chạy đúng giờ.'}
                 </div>
               </div>
 

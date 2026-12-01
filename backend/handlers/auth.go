@@ -12,7 +12,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -215,6 +217,165 @@ func GetLoginFailures(key string) int {
 }
 
 // --- RFC 6238 TOTP (Time-Based One-Time Password / Google Authenticator) ---
+const (
+	ntpEpochOffset    = 2208988800 // Seconds between 1900-01-01 and 1970-01-01
+	clockSyncCacheTTL = 3 * time.Minute
+)
+
+var (
+	clockSyncMu     sync.RWMutex
+	clockFetchMu    sync.Mutex
+	cachedNTPDiff   time.Duration
+	cachedNTPSynced bool
+	lastClockSyncAt time.Time
+)
+
+func querySNTPOffset(server string) (time.Duration, bool) {
+	conn, err := net.DialTimeout("udp", server, 1500*time.Millisecond)
+	if err != nil {
+		return 0, false
+	}
+	defer conn.Close()
+
+	_ = conn.SetDeadline(time.Now().Add(1500 * time.Millisecond))
+
+	// 48-byte NTP v3 client request (LI=0, VN=3, Mode=3 -> 0x1b)
+	req := make([]byte, 48)
+	req[0] = 0x1b
+
+	t0 := time.Now()
+	if _, err := conn.Write(req); err != nil {
+		return 0, false
+	}
+
+	resp := make([]byte, 48)
+	n, err := conn.Read(resp)
+	t3 := time.Now()
+	if err != nil || n < 48 {
+		return 0, false
+	}
+
+	stratum := resp[1]
+	if stratum == 0 {
+		return 0, false
+	}
+
+	secs := binary.BigEndian.Uint32(resp[40:44])
+	frac := binary.BigEndian.Uint32(resp[44:48])
+	if secs <= ntpEpochOffset {
+		return 0, false
+	}
+
+	unixSecs := int64(secs) - ntpEpochOffset
+	nsec := (int64(frac) * 1e9) >> 32
+	ntpTime := time.Unix(unixSecs, nsec)
+
+	localMid := t0.Add(t3.Sub(t0) / 2)
+	return ntpTime.Sub(localMid), true
+}
+
+func queryHTTPSDateOffset() (time.Duration, bool) {
+	endpoints := []string{
+		"https://www.google.com/generate_204",
+		"https://cloudflare.com/cdn-cgi/trace",
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	for _, ep := range endpoints {
+		t0 := time.Now()
+		resp, err := client.Head(ep)
+		t1 := time.Now()
+		if err != nil {
+			continue
+		}
+		_ = resp.Body.Close()
+		dateHeader := resp.Header.Get("Date")
+		if dateHeader == "" {
+			continue
+		}
+		parsed, err := http.ParseTime(dateHeader)
+		if err != nil {
+			continue
+		}
+		localMid := t0.Add(t1.Sub(t0) / 2)
+		return parsed.Sub(localMid), true
+	}
+	return 0, false
+}
+
+// GetVerifiedClockOffset calculates and caches the offset between real NTP UTC time and OS time.Now().
+// This protects TOTP authentication from VM host-sleep clock drift (e.g. VMware/VirtualBox suspend).
+func GetVerifiedClockOffset() (time.Duration, bool) {
+	clockSyncMu.RLock()
+	if !lastClockSyncAt.IsZero() && time.Since(lastClockSyncAt) < clockSyncCacheTTL {
+		diff, synced := cachedNTPDiff, cachedNTPSynced
+		clockSyncMu.RUnlock()
+		return diff, synced
+	}
+	clockSyncMu.RUnlock()
+
+	clockFetchMu.Lock()
+	defer clockFetchMu.Unlock()
+
+	// Double-check cache after acquiring fetch lock
+	clockSyncMu.RLock()
+	if !lastClockSyncAt.IsZero() && time.Since(lastClockSyncAt) < clockSyncCacheTTL {
+		diff, synced := cachedNTPDiff, cachedNTPSynced
+		clockSyncMu.RUnlock()
+		return diff, synced
+	}
+	clockSyncMu.RUnlock()
+
+	ntpServers := []string{
+		"pool.ntp.org:123",
+		"time.google.com:123",
+		"time.cloudflare.com:123",
+		"ntp.ubuntu.com:123",
+	}
+
+	var diff time.Duration
+	synced := false
+	for _, srv := range ntpServers {
+		if d, ok := querySNTPOffset(srv); ok {
+			diff = d
+			synced = true
+			break
+		}
+	}
+	if !synced {
+		if d, ok := queryHTTPSDateOffset(); ok {
+			diff = d
+			synced = true
+		}
+	}
+
+	clockSyncMu.Lock()
+	if synced {
+		cachedNTPDiff = diff
+		cachedNTPSynced = true
+		lastClockSyncAt = time.Now()
+	} else {
+		// Retry sooner (30s) if network is temporarily offline
+		lastClockSyncAt = time.Now().Add(-clockSyncCacheTTL + 30*time.Second)
+	}
+	resDiff, resSynced := cachedNTPDiff, cachedNTPSynced
+	clockSyncMu.Unlock()
+
+	if resSynced && math.Abs(resDiff.Seconds()) > 15 {
+		log.Printf("[SECURITY][2FA-TOTP] Detected system clock skew of %.1fs vs real NTP UTC; compensating automatically for TOTP.", resDiff.Seconds())
+	}
+
+	return resDiff, resSynced
+}
+
+// GetAccurateNow returns network-verified UTC time (or local time if offline).
+func GetAccurateNow() (time.Time, time.Duration, bool) {
+	offset, synced := GetVerifiedClockOffset()
+	if !synced {
+		return time.Now(), 0, false
+	}
+	return time.Now().Add(offset), offset, true
+}
+
 func GenerateTOTPSecret() string {
 	bytes := make([]byte, 20)
 	_, _ = rand.Read(bytes)
@@ -243,18 +404,18 @@ func ComputeTOTP(secret string, t time.Time) (string, error) {
 	return fmt.Sprintf("%06d", otp), nil
 }
 
-func ValidateTOTP(secret, code string) bool {
-	if secret == "" || len(strings.TrimSpace(code)) != 6 {
+// ValidateTOTPAt validates a 6-digit TOTP code against the given reference timestamp with ±1 window drift tolerance.
+func ValidateTOTPAt(secret, code string, refTime time.Time) bool {
+	cleanCode := strings.TrimSpace(code)
+	if secret == "" || len(cleanCode) != 6 {
 		return false
 	}
-	cleanCode := strings.TrimSpace(code)
-	now := time.Now()
 
 	// ±1 time window drift tolerance (30s before, current, 30s after)
 	windows := []time.Time{
-		now,
-		now.Add(-30 * time.Second),
-		now.Add(30 * time.Second),
+		refTime,
+		refTime.Add(-30 * time.Second),
+		refTime.Add(30 * time.Second),
 	}
 
 	for _, w := range windows {
@@ -264,6 +425,17 @@ func ValidateTOTP(secret, code string) bool {
 		}
 	}
 	return false
+}
+
+// ValidateTOTP validates against OS time.Now() (used by deterministic unit tests and offline callers).
+func ValidateTOTP(secret, code string) bool {
+	return ValidateTOTPAt(secret, code, time.Now())
+}
+
+// ValidateTOTPWithNTPSync validates against network-verified UTC time so Google Authenticator works even if VM clock drifts.
+func ValidateTOTPWithNTPSync(secret, code string) bool {
+	accurateNow, _, _ := GetAccurateNow()
+	return ValidateTOTPAt(secret, code, accurateNow)
 }
 
 func GenerateTOTPURI(username, secret string) string {
@@ -897,15 +1069,56 @@ func ApproveQRTicket(c *gin.Context) {
 	})
 }
 
+func generatePending2FAToken(username, clientIP string) string {
+	exp := time.Now().Add(5 * time.Minute).Unix()
+	payload := fmt.Sprintf("%s|%s|%d", username, clientIP, exp)
+	b64 := base64.RawURLEncoding.EncodeToString([]byte(payload))
+	mac := hmac.New(sha256.New, GetSigningKey())
+	mac.Write([]byte("2fa_pending:" + b64))
+	sig := hex.EncodeToString(mac.Sum(nil))
+	return b64 + "." + sig
+}
+
+func verifyPending2FAToken(token, username, clientIP string) bool {
+	if token == "" || username == "" {
+		return false
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 2 {
+		return false
+	}
+	b64, sig := parts[0], parts[1]
+	mac := hmac.New(sha256.New, GetSigningKey())
+	mac.Write([]byte("2fa_pending:" + b64))
+	expected := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(sig), []byte(expected)) {
+		return false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(b64)
+	if err != nil {
+		return false
+	}
+	fields := strings.Split(string(raw), "|")
+	if len(fields) != 3 || fields[0] != username || fields[1] != clientIP {
+		return false
+	}
+	expUnix, err := strconv.ParseInt(fields[2], 10, 64)
+	if err != nil || time.Now().Unix() > expUnix {
+		return false
+	}
+	return true
+}
+
 // --- POST /api/auth/login ---
 func AdminLogin(c *gin.Context) {
 	var payload struct {
-		Username       string `json:"username"`
-		Password       string `json:"password"`
-		CaptchaID      string `json:"captcha_id"`
-		CaptchaAnswer  string `json:"captcha_answer"`
-		TurnstileToken string `json:"turnstile_token"`
-		TOTPCode       string `json:"totp_code"`
+		Username        string `json:"username"`
+		Password        string `json:"password"`
+		CaptchaID       string `json:"captcha_id"`
+		CaptchaAnswer   string `json:"captcha_answer"`
+		TurnstileToken  string `json:"turnstile_token"`
+		TOTPCode        string `json:"totp_code"`
+		Pending2FAToken string `json:"pending_2fa_token"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Vui lòng nhập tên đăng nhập và mật khẩu"})
@@ -931,8 +1144,13 @@ func AdminLogin(c *gin.Context) {
 	if currentFails >= 3 {
 		captchaPassed := false
 
+		// Allow second-step 2FA submission that already passed CAPTCHA + password in step 1
+		if payload.TOTPCode != "" && verifyPending2FAToken(payload.Pending2FAToken, payload.Username, clientIP) {
+			captchaPassed = true
+		}
+
 		// Priority 1: Cloudflare Turnstile Verification
-		if payload.TurnstileToken != "" {
+		if !captchaPassed && payload.TurnstileToken != "" {
 			if VerifyTurnstileToken(payload.TurnstileToken, clientIP) {
 				captchaPassed = true
 			}
@@ -1049,21 +1267,23 @@ func AdminLogin(c *gin.Context) {
 
 	// 5. Two-Factor Authentication (2FA / Google Authenticator) Check
 	if totpEnabled == 1 && totpSecret != "" {
-		if payload.TOTPCode == "" {
+		if strings.TrimSpace(payload.TOTPCode) == "" {
 			c.JSON(http.StatusOK, gin.H{
-				"success":     false,
-				"require_2fa": true,
-				"message":     "Mật khẩu chính xác. Vui lòng nhập mã 6 số từ ứng dụng Authenticator để hoàn tất đăng nhập.",
-				"username":    username,
+				"success":           false,
+				"require_2fa":       true,
+				"pending_2fa_token": generatePending2FAToken(username, clientIP),
+				"message":           "Mật khẩu chính xác. Vui lòng nhập mã 6 số từ ứng dụng Authenticator để hoàn tất đăng nhập.",
+				"username":          username,
 			})
 			return
 		}
 
-		if !ValidateTOTP(totpSecret, payload.TOTPCode) {
+		if !ValidateTOTPWithNTPSync(totpSecret, payload.TOTPCode) {
 			time.Sleep(600 * time.Millisecond)
 			c.JSON(http.StatusUnauthorized, gin.H{
-				"error":       "Mã xác thực 2FA (Google/Microsoft Authenticator) không chính xác hoặc đã hết hạn",
-				"require_2fa": true,
+				"error":             "Mã xác thực 2FA (Google/Microsoft Authenticator) không chính xác hoặc đã hết hạn",
+				"require_2fa":       true,
+				"pending_2fa_token": generatePending2FAToken(username, clientIP),
 			})
 			return
 		}
@@ -1338,8 +1558,12 @@ func Get2FAStatus(c *gin.Context) {
 	var totpEnabled int
 	_ = database.DB.QueryRow("SELECT totp_enabled FROM users WHERE username = ?", username).Scan(&totpEnabled)
 
+	accurateNow, offset, ntpSynced := GetAccurateNow()
 	c.JSON(http.StatusOK, gin.H{
-		"enabled": totpEnabled == 1,
+		"enabled":            totpEnabled == 1,
+		"ntp_synced":         ntpSynced,
+		"clock_skew_seconds": int(math.Round(offset.Seconds())),
+		"accurate_utc":       accurateNow.UTC().Format(time.RFC3339),
 	})
 }
 
@@ -1353,12 +1577,16 @@ func Setup2FA(c *gin.Context) {
 
 	secret := GenerateTOTPSecret()
 	otpauthURL := GenerateTOTPURI(username, secret)
+	accurateNow, offset, ntpSynced := GetAccurateNow()
 
 	c.JSON(http.StatusOK, gin.H{
-		"secret":       secret,
-		"otpauth_url":  otpauthURL,
-		"issuer":       "DLU WAF Enterprise",
-		"account_name": username,
+		"secret":             secret,
+		"otpauth_url":        otpauthURL,
+		"issuer":             "DLU WAF Enterprise",
+		"account_name":       username,
+		"ntp_synced":         ntpSynced,
+		"clock_skew_seconds": int(math.Round(offset.Seconds())),
+		"accurate_utc":       accurateNow.UTC().Format(time.RFC3339),
 	})
 }
 
@@ -1374,20 +1602,26 @@ func Enable2FA(c *gin.Context) {
 		Secret string `json:"secret"`
 		Code   string `json:"code"`
 	}
-	if err := c.ShouldBindJSON(&payload); err != nil || payload.Secret == "" || payload.Code == "" {
+	if err := c.ShouldBindJSON(&payload); err != nil || strings.TrimSpace(payload.Secret) == "" || strings.TrimSpace(payload.Code) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Vui lòng nhập secret và mã 6 số xác thực"})
 		return
 	}
 
-	if !ValidateTOTP(payload.Secret, payload.Code) {
+	cleanSecret := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(payload.Secret), " ", ""))
+	if !ValidateTOTPWithNTPSync(cleanSecret, payload.Code) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Mã xác thực 6 số không hợp lệ. Vui lòng kiểm tra lại thời gian trên điện thoại."})
 		return
 	}
 
-	_, err := database.DB.Exec("UPDATE users SET totp_secret = ?, totp_enabled = 1, updated_at = CURRENT_TIMESTAMP WHERE username = ?", payload.Secret, username)
+	_, err := database.DB.Exec("UPDATE users SET totp_secret = ?, totp_enabled = 1, updated_at = CURRENT_TIMESTAMP WHERE username = ?", cleanSecret, username)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Không thể kích hoạt 2FA"})
 		return
+	}
+
+	if username == "admin" {
+		_, _ = database.DB.Exec("INSERT INTO settings (key, value) VALUES ('two_factor', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+		InvalidateSettingsCache()
 	}
 
 	services.LogAdminActionFromContext(c, "ENABLE_2FA", username, "Kích hoạt xác thực 2 bước Google Authenticator thành công")
@@ -1409,6 +1643,11 @@ func Disable2FA(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Không thể vô hiệu hóa 2FA"})
 		return
+	}
+
+	if username == "admin" {
+		_, _ = database.DB.Exec("INSERT INTO settings (key, value) VALUES ('two_factor', 'false') ON CONFLICT(key) DO UPDATE SET value = 'false'")
+		InvalidateSettingsCache()
 	}
 
 	services.LogAdminActionFromContext(c, "DISABLE_2FA", username, "Vô hiệu hóa xác thực 2 bước")

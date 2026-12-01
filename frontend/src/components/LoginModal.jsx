@@ -54,7 +54,9 @@ export default function LoginModal({ isOpen = true, onClose } = {}) {
   // 2FA TOTP (Google / Microsoft Authenticator) States
   const [twoFactorRequired, setTwoFactorRequired] = useState(false);
   const [totpCode, setTotpCode] = useState('');
+  const [pending2faToken, setPending2faToken] = useState('');
   const totpInputRef = useRef(null);
+  const verifying2faRef = useRef(false);
 
   // QR Auth States (Mobile Quick Approval)
   const [qrTicket, setQrTicket] = useState(null);
@@ -231,12 +233,14 @@ export default function LoginModal({ isOpen = true, onClose } = {}) {
         captchaType === 'math' ? captchaData.captcha_id : '',
         captchaType === 'math' ? captchaAnswer.trim() : '',
         captchaType === 'turnstile' ? turnstileToken : '',
-        twoFactorRequired ? totpCode.trim() : ''
+        twoFactorRequired ? totpCode.trim() : '',
+        twoFactorRequired ? pending2faToken : ''
       );
 
       // Check if server demands second factor (TOTP)
       if (res && res.require_2fa) {
         setTwoFactorRequired(true);
+        setPending2faToken(res.pending_2fa_token || '');
         setTotpCode('');
         setError('');
       }
@@ -259,28 +263,41 @@ export default function LoginModal({ isOpen = true, onClose } = {}) {
     }
   };
 
-  // 2FA TOTP Form Submit
-  const handleVerify2FA = async (e) => {
+  // 2FA TOTP Form Submit (supports codeOverride to avoid stale closure on 6-digit auto-submit)
+  const handleVerify2FA = async (e, codeOverride) => {
     if (e) e.preventDefault();
-    if (totpCode.trim().length !== 6) {
+    if (verifying2faRef.current) return;
+
+    const codeToVerify = (codeOverride !== undefined ? codeOverride : totpCode).trim();
+    if (codeToVerify.length !== 6) {
       setError(lang === 'vi' ? 'Mã xác thực gồm 6 chữ số' : 'Authenticator code must be 6 digits');
       return;
     }
 
+    verifying2faRef.current = true;
     setLoading(true);
     setError('');
     try {
       await login(
         username.trim(),
         password,
-        '',
-        '',
-        '',
-        totpCode.trim()
+        captchaType === 'math' ? captchaData.captcha_id : '',
+        captchaType === 'math' ? captchaAnswer.trim() : '',
+        captchaType === 'turnstile' ? turnstileToken : '',
+        codeToVerify,
+        pending2faToken
       );
     } catch (err) {
+      if (err.pending2FAToken) {
+        setPending2faToken(err.pending2FAToken);
+      }
       setError(err.message || 'Mã xác thực 2FA không chính xác');
+      setTotpCode('');
+      setTimeout(() => {
+        if (totpInputRef.current) totpInputRef.current.focus();
+      }, 50);
     } finally {
+      verifying2faRef.current = false;
       setLoading(false);
     }
   };
@@ -536,10 +553,7 @@ export default function LoginModal({ isOpen = true, onClose } = {}) {
                     const val = e.target.value.replace(/\D/g, '').slice(0, 6);
                     setTotpCode(val);
                     if (val.length === 6) {
-                      // Trigger submit smoothly
-                      setTimeout(() => {
-                        handleVerify2FA();
-                      }, 100);
+                      handleVerify2FA(null, val);
                     }
                   }}
                   placeholder="000000"
@@ -566,7 +580,7 @@ export default function LoginModal({ isOpen = true, onClose } = {}) {
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button
                   type="button"
-                  onClick={() => { setTwoFactorRequired(false); setError(''); }}
+                  onClick={() => { setTwoFactorRequired(false); setTotpCode(''); setPending2faToken(''); setError(''); }}
                   style={{
                     flex: '0 0 44px',
                     height: '44px',
