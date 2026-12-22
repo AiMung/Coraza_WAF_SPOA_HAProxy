@@ -50,7 +50,7 @@ func ExportAuditLogs(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
-		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=aawaf_audit_trail_%s.json", time.Now().Format("20060102_150405")))
+		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=dlu_waf_audit_trail_%s.json", time.Now().Format("20060102_150405")))
 		c.JSON(http.StatusOK, logs)
 		return
 	}
@@ -61,6 +61,6 @@ func ExportAuditLogs(c *gin.Context) {
 		return
 	}
 
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=aawaf_audit_trail_%s.csv", time.Now().Format("20060102_150405")))
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=dlu_waf_audit_trail_%s.csv", time.Now().Format("20060102_150405")))
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", csvData)
 }

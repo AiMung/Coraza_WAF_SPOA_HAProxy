@@ -576,7 +576,7 @@ export default function Overview({
                 <span>{lang === 'vi' ? 'Hệ Thống' : 'System'}</span>
               </button>
             </div>
-            <span className="badge-live-os">{sysCardTab === 'hardware' ? (sys.os_name || sys.sys || 'Linux Runtime') : 'Two-Tier aaWAF'}</span>
+            <span className="badge-live-os">{sysCardTab === 'hardware' ? (sys.os_name || sys.sys || 'Linux Runtime') : 'Two-Tier DLU WAF'}</span>
           </div>
 
           {sysCardTab === 'hardware' ? (

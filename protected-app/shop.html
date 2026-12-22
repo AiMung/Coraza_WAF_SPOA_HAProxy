@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TechGear Store — E-Commerce Demo (Protected by aaWAF)</title>
+    <title>TechGear Store — E-Commerce Demo (Protected by DLU WAF)</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         :root {
@@ -26,8 +29,20 @@
             --font-mono: 'JetBrains Mono', monospace;
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-sans); }
-        body { background-color: #f8fafc; color: var(--slate-900); min-height: 100vh; display: flex; flex-direction: column; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-sans);
+        }
+
+        body {
+            background-color: #f8fafc;
+            color: var(--slate-900);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
 
         /* Security Bar */
         .sec-top-bar {
@@ -39,7 +54,13 @@
             align-items: center;
             font-size: 11.5px;
         }
-        .sec-badges { display: flex; gap: 8px; align-items: center; }
+
+        .sec-badges {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
         .sec-badge {
             display: inline-flex;
             align-items: center;
@@ -48,9 +69,24 @@
             border-radius: 999px;
             font-weight: 700;
         }
-        .badge-waf { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
-        .badge-proxy { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-        .badge-mode { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+        .badge-waf {
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid #a7f3d0;
+        }
+
+        .badge-proxy {
+            background: #eff6ff;
+            color: #1e40af;
+            border: 1px solid #bfdbfe;
+        }
+
+        .badge-mode {
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
 
         /* Main Navigation */
         .navbar {
@@ -64,7 +100,15 @@
             top: 0;
             z-index: 50;
         }
-        .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: inherit;
+        }
+
         .brand-icon {
             width: 38px;
             height: 38px;
@@ -76,10 +120,25 @@
             color: white;
             font-size: 18px;
         }
-        .brand-text h1 { font-size: 16px; font-weight: 800; color: var(--slate-900); }
-        .brand-text p { font-size: 11px; color: var(--slate-600); }
 
-        .search-container { flex: 1; max-width: 480px; margin: 0 30px; position: relative; }
+        .brand-text h1 {
+            font-size: 16px;
+            font-weight: 800;
+            color: var(--slate-900);
+        }
+
+        .brand-text p {
+            font-size: 11px;
+            color: var(--slate-600);
+        }
+
+        .search-container {
+            flex: 1;
+            max-width: 480px;
+            margin: 0 30px;
+            position: relative;
+        }
+
         .search-input {
             width: 100%;
             height: 40px;
@@ -91,7 +150,13 @@
             outline: none;
             transition: all 0.15s;
         }
-        .search-input:focus { border-color: var(--primary); background: #ffffff; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+
+        .search-input:focus {
+            border-color: var(--primary);
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+        }
+
         .search-btn {
             position: absolute;
             right: 4px;
@@ -105,7 +170,12 @@
             cursor: pointer;
         }
 
-        .nav-actions { display: flex; gap: 12px; align-items: center; }
+        .nav-actions {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
         .btn-nav {
             padding: 8px 14px;
             border-radius: 8px;
@@ -121,8 +191,17 @@
             color: var(--slate-800);
             transition: all 0.15s;
         }
-        .btn-nav:hover { background: var(--slate-50); border-color: var(--slate-300); }
-        .btn-cart { background: #eff6ff; color: var(--primary); border-color: #bfdbfe; }
+
+        .btn-nav:hover {
+            background: var(--slate-50);
+            border-color: var(--slate-300);
+        }
+
+        .btn-cart {
+            background: #eff6ff;
+            color: var(--primary);
+            border-color: #bfdbfe;
+        }
 
         /* Security Testbed Banner */
         .testbed-strip {
@@ -138,9 +217,28 @@
             flex-wrap: wrap;
             gap: 12px;
         }
-        .testbed-info h3 { font-size: 13px; font-weight: 800; color: #991b1b; display: flex; align-items: center; gap: 6px; }
-        .testbed-info p { font-size: 12px; color: #475569; margin-top: 2px; }
-        .testbed-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        .testbed-info h3 {
+            font-size: 13px;
+            font-weight: 800;
+            color: #991b1b;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .testbed-info p {
+            font-size: 12px;
+            color: #475569;
+            margin-top: 2px;
+        }
+
+        .testbed-buttons {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
         .btn-probe {
             padding: 6px 12px;
             border-radius: 6px;
@@ -154,28 +252,77 @@
             cursor: pointer;
             transition: all 0.15s;
         }
-        .btn-probe.clean { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-        .btn-probe.sqli { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
-        .btn-probe.xss { background: #faf5ff; color: #7e22ce; border-color: #e9d5ff; }
-        .btn-probe:hover { transform: translateY(-1px); }
+
+        .btn-probe.clean {
+            background: #ecfdf5;
+            color: #047857;
+            border-color: #a7f3d0;
+        }
+
+        .btn-probe.sqli {
+            background: #fef2f2;
+            color: #b91c1c;
+            border-color: #fecaca;
+        }
+
+        .btn-probe.xss {
+            background: #faf5ff;
+            color: #7e22ce;
+            border-color: #e9d5ff;
+        }
+
+        .btn-probe:hover {
+            transform: translateY(-1px);
+        }
 
         /* Container & Catalog */
-        .main-container { max-width: 1240px; margin: 24px auto; padding: 0 24px; width: 100%; flex: 1; }
-        .section-title { font-size: 18px; font-weight: 800; color: var(--slate-900); margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
-        .section-title span { font-size: 12px; font-weight: 600; color: var(--slate-600); }
+        .main-container {
+            max-width: 1240px;
+            margin: 24px auto;
+            padding: 0 24px;
+            width: 100%;
+            flex: 1;
+        }
 
-        .products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+        .section-title {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--slate-900);
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .section-title span {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--slate-600);
+        }
+
+        .products-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 18px;
+        }
+
         .product-card {
             background: #ffffff;
             border: 1px solid var(--slate-200);
             border-radius: 12px;
             overflow: hidden;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
             transition: all 0.2s;
             display: flex;
             flex-direction: column;
         }
-        .product-card:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(0,0,0,0.05); border-color: var(--slate-300); }
+
+        .product-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.05);
+            border-color: var(--slate-300);
+        }
+
         .product-img {
             height: 160px;
             background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
@@ -185,12 +332,52 @@
             font-size: 48px;
             color: #94a3b8;
         }
-        .product-body { padding: 16px; flex: 1; display: flex; flex-direction: column; }
-        .product-tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--primary); letter-spacing: 0.5px; margin-bottom: 4px; }
-        .product-name { font-size: 14.5px; font-weight: 700; color: var(--slate-900); margin-bottom: 6px; }
-        .product-desc { font-size: 12px; color: var(--slate-600); line-height: 1.5; margin-bottom: 14px; flex: 1; }
-        .product-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid var(--slate-100); }
-        .product-price { font-size: 16px; font-weight: 800; color: var(--slate-900); }
+
+        .product-body {
+            padding: 16px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .product-tag {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--primary);
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .product-name {
+            font-size: 14.5px;
+            font-weight: 700;
+            color: var(--slate-900);
+            margin-bottom: 6px;
+        }
+
+        .product-desc {
+            font-size: 12px;
+            color: var(--slate-600);
+            line-height: 1.5;
+            margin-bottom: 14px;
+            flex: 1;
+        }
+
+        .product-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 10px;
+            border-top: 1px solid var(--slate-100);
+        }
+
+        .product-price {
+            font-size: 16px;
+            font-weight: 800;
+            color: var(--slate-900);
+        }
+
         .btn-buy {
             padding: 6px 12px;
             background: var(--primary);
@@ -212,14 +399,21 @@
             color: var(--slate-600);
             margin-top: 40px;
         }
-        .footer a { color: var(--primary); text-decoration: none; font-weight: 600; }
+
+        .footer a {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+        }
     </style>
 </head>
+
 <body>
     <!-- Top Security Bar -->
     <div class="sec-top-bar">
         <div class="sec-badges">
-            <span class="sec-badge badge-waf"><i class="fa-solid fa-shield-halved"></i> HARDENED BY CORAZA SPOA WAF</span>
+            <span class="sec-badge badge-waf"><i class="fa-solid fa-shield-halved"></i> HARDENED BY CORAZA SPOA
+                WAF</span>
             <span class="sec-badge badge-proxy"><i class="fa-solid fa-bolt"></i> HAPROXY REVERSE PROXY GATEWAY</span>
             <span class="sec-badge badge-mode"><i class="fa-solid fa-lock"></i> PREVENTION MODE (403 DROP)</span>
         </div>
@@ -242,17 +436,26 @@
 
         <!-- Vulnerable Search Form with Quick Test Chips -->
         <div style="flex: 1; max-width: 520px; margin: 0 24px;">
-            <form class="search-container" style="margin: 0; max-width: 100%;" action="/shop.html" method="GET" id="searchForm">
-                <input type="text" id="searchInput" name="q" class="search-input" placeholder="Tìm kiếm thiết bị (hoặc thử gõ payload SQLi / XSS)..." value="">
+            <form class="search-container" style="margin: 0; max-width: 100%;" action="/shop.html" method="GET"
+                id="searchForm">
+                <input type="text" id="searchInput" name="q" class="search-input"
+                    placeholder="Tìm kiếm thiết bị (hoặc thử gõ payload SQLi / XSS)..." value="">
                 <button type="submit" class="search-btn" title="Tìm kiếm">
                     <i class="fa-solid fa-magnifying-glass"></i>
                 </button>
             </form>
-            <div style="display: flex; gap: 6px; font-size: 10.5px; margin-top: 5px; align-items: center; flex-wrap: wrap;">
+            <div
+                style="display: flex; gap: 6px; font-size: 10.5px; margin-top: 5px; align-items: center; flex-wrap: wrap;">
                 <span style="color: #64748b; font-weight: 600;">Gợi ý thử:</span>
-                <button type="button" onclick="quickFill('laptop')" style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px; font-size: 10.5px; cursor: pointer; color: #047857; font-weight: 600;">🟢 laptop</button>
-                <button type="button" onclick="quickFill('1\' UNION SELECT null,username,password FROM users--')" style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 4px; padding: 1px 6px; font-size: 10.5px; cursor: pointer; color: #b91c1c; font-weight: 600;">⚡ SQLi</button>
-                <button type="button" onclick="quickFill('<script>alert(\'XSS\')</script>')" style="background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 4px; padding: 1px 6px; font-size: 10.5px; cursor: pointer; color: #7e22ce; font-weight: 600;">⚡ XSS</button>
+                <button type="button" onclick="quickFill('laptop')"
+                    style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 6px; font-size: 10.5px; cursor: pointer; color: #047857; font-weight: 600;">🟢
+                    laptop</button>
+                <button type="button" onclick="quickFill('1\' UNION SELECT null,username,password FROM users--')"
+                    style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 4px; padding: 1px 6px; font-size: 10.5px; cursor: pointer; color: #b91c1c; font-weight: 600;">⚡
+                    SQLi</button>
+                <button type="button" onclick="quickFill('<script>alert(\'XSS\')</script>')"
+                    style="background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 4px; padding: 1px 6px; font-size: 10.5px; cursor: pointer; color: #7e22ce; font-weight: 600;">⚡
+                    XSS</button>
             </div>
         </div>
 
@@ -275,8 +478,10 @@
     <!-- Live Attack Testbed Strip -->
     <div class="testbed-strip">
         <div class="testbed-info">
-            <h3><i class="fa-solid fa-vial-circle-check"></i> Thanh Thử Nghiệm Bắn Tấn Công Trực Tiếp (Live Defense Testbed)</h3>
-            <p>Bấm vào các nút bên phải để kiểm tra cách Coraza WAF xử lý các request độc hại bắn vào hệ thống Web Shop này:</p>
+            <h3><i class="fa-solid fa-vial-circle-check"></i> Thanh Thử Nghiệm Bắn Tấn Công Trực Tiếp (Live Defense
+                Testbed)</h3>
+            <p>Bấm vào các nút bên phải để kiểm tra cách Coraza WAF xử lý các request độc hại bắn vào hệ thống Web Shop
+                này:</p>
         </div>
         <div class="testbed-buttons">
             <a href="/shop.html?q=laptop" class="btn-probe clean">
@@ -294,7 +499,9 @@
     <!-- Product Catalog -->
     <main class="main-container">
         <!-- Dynamic WAF Feedback Banner (Auto-populated by JS based on query params) -->
-        <div id="wafFeedbackBanner" style="display: none; margin-bottom: 20px; border-radius: 10px; padding: 14px 18px; border: 1px solid transparent;"></div>
+        <div id="wafFeedbackBanner"
+            style="display: none; margin-bottom: 20px; border-radius: 10px; padding: 14px 18px; border: 1px solid transparent;">
+        </div>
 
         <div class="section-title">
             <h2>Danh Mục Thiết Bị An Ninh & Phần Cứng</h2>
@@ -308,7 +515,8 @@
                 <div class="product-body">
                     <span class="product-tag">Data Center</span>
                     <h3 class="product-name">Edge WAF Hardware Appliance X800</h3>
-                    <p class="product-desc">Thiết bị phần cứng cân bằng tải và tường lửa ứng dụng web tốc độ 10 Gbps, xử lý 250,000 req/sec.</p>
+                    <p class="product-desc">Thiết bị phần cứng cân bằng tải và tường lửa ứng dụng web tốc độ 10 Gbps, xử
+                        lý 250,000 req/sec.</p>
                     <div class="product-footer">
                         <span class="product-price">45.000.000 ₫</span>
                         <button class="btn-buy" onclick="alert('Đã thêm vào giỏ hàng an toàn!')">Chọn Mua</button>
@@ -322,7 +530,8 @@
                 <div class="product-body">
                     <span class="product-tag">Security Module</span>
                     <h3 class="product-name">Hardware Security Module (HSM) v4</h3>
-                    <p class="product-desc">Mô-đun bảo mật lưu trữ chứng chỉ SSL/TLS chuẩn FIPS 140-2 Level 3, chống trích xuất khóa mã hóa.</p>
+                    <p class="product-desc">Mô-đun bảo mật lưu trữ chứng chỉ SSL/TLS chuẩn FIPS 140-2 Level 3, chống
+                        trích xuất khóa mã hóa.</p>
                     <div class="product-footer">
                         <span class="product-price">28.500.000 ₫</span>
                         <button class="btn-buy" onclick="alert('Đã thêm vào giỏ hàng an toàn!')">Chọn Mua</button>
@@ -336,7 +545,8 @@
                 <div class="product-body">
                     <span class="product-tag">Networking</span>
                     <h3 class="product-name">Managed Switch 24-Port 10G SFP+</h3>
-                    <p class="product-desc">Switch quản trị L3 chuyên dụng cho cụm phân cụm HAProxy Dual-Node và Coraza SPOA Gateway.</p>
+                    <p class="product-desc">Switch quản trị L3 chuyên dụng cho cụm phân cụm HAProxy Dual-Node và Coraza
+                        SPOA Gateway.</p>
                     <div class="product-footer">
                         <span class="product-price">18.200.000 ₫</span>
                         <button class="btn-buy" onclick="alert('Đã thêm vào giỏ hàng an toàn!')">Chọn Mua</button>
@@ -350,7 +560,8 @@
                 <div class="product-body">
                     <span class="product-tag">Authentication</span>
                     <h3 class="product-name">FIDO2 Enterprise Security Key (USB-C/NFC)</h3>
-                    <p class="product-desc">Khóa xác thực hai yếu tố phần cứng chống lừa đảo Phishing tuyệt đối, hỗ trợ WebAuthn & PKI.</p>
+                    <p class="product-desc">Khóa xác thực hai yếu tố phần cứng chống lừa đảo Phishing tuyệt đối, hỗ trợ
+                        WebAuthn & PKI.</p>
                     <div class="product-footer">
                         <span class="product-price">1.450.000 ₫</span>
                         <button class="btn-buy" onclick="alert('Đã thêm vào giỏ hàng an toàn!')">Chọn Mua</button>
@@ -362,8 +573,11 @@
 
     <!-- Footer -->
     <footer class="footer">
-        <p>Enterprise Web Defense Lab Demo · Powered by <strong>HAProxy 2.8 Reverse Proxy Gateway</strong> &amp; <strong>Coraza SPOA WAF (OWASP CRS v4.0)</strong></p>
-        <p style="margin-top: 4px; color: #94a3b8;">Mọi request đều được phân tích gói tin L7 trước khi chạm tới origin server nội bộ.</p>
+        <p>Enterprise Web Defense Lab Demo · Powered by <strong>HAProxy 2.8 Reverse Proxy Gateway</strong> &amp;
+            <strong>Coraza SPOA WAF (OWASP CRS v4.0)</strong>
+        </p>
+        <p style="margin-top: 4px; color: #94a3b8;">Mọi request đều được phân tích gói tin L7 trước khi chạm tới origin
+            server nội bộ.</p>
     </footer>
 
     <script>
@@ -376,7 +590,7 @@
         }
 
         // Parse query params to display informative feedback & simulate real vulnerability breach when WAF is bypassed
-        (function() {
+        (function () {
             const params = new URLSearchParams(window.location.search);
             const q = params.get('q') || params.get('search');
             if (!q) return;
@@ -473,10 +687,10 @@
                 banner.style.background = '#faf5ff';
                 banner.style.borderColor = '#c084fc';
                 banner.style.color = '#581c87';
-                
+
                 // Simulate stolen admin cookie
                 const fakeCookie = 'session_id=dlu_admin_jwt_99f8e71a0293; token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...; user=super_admin; role=superadmin';
-                
+
                 banner.innerHTML = `
                     <div style="border-left: 4px solid #9333ea; padding-left: 14px;">
                         <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; color: #7e22ce; margin-bottom: 6px;">
@@ -558,4 +772,5 @@
         })();
     </script>
 </body>
+
 </html>

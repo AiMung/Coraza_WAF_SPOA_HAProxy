@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DLU WAF Enterprise — Open-Source Two-Tier WAF &amp; Technical Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="cyber-grid"></div>
+
+  <!-- Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <div class="brand-badge"><i class="fa-solid fa-shield-halved"></i></div>
+        <div>
+          <div class="brand-title">DLU WAF</div>
+          <div class="brand-sub">Open-Source Enterprise</div>
+        </div>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#download">Tải Bản Cài Đặt (.tar.gz)</a>
+        <a href="#modules">Kiến Trúc Module Mở</a>
+        <a href="#docs" data-open-tab="usage">Hướng Dẫn Sử Dụng</a>
+        <a href="#docs" data-open-tab="deploy">Triển Khai Kỹ Thuật</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-sm btn-outline" href="https://github.com/AiMung/Coraza_WAF_SPOA_HAProxy" target="_blank" rel="noopener">
+          <i class="fa-brands fa-github"></i>
+          <span>GitHub Repo</span>
+        </a>
+        <a class="btn btn-sm btn-primary" data-link="dashboard" href="http://192.168.246.100:8080" target="_blank" rel="noopener">
+          <i class="fa-solid fa-gauge-high"></i>
+          <span>Mở Dashboard</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="pill-tag">
+            <i class="fa-solid fa-code-branch"></i>
+            <span>Open-Source Two-Tier L4/L7 WAF · Khoa CNTT — Trường Đại Học Đà Lạt</span>
+          </div>
+          <h1>
+            <span class="gradient-text">DLU WAF Enterprise</span><br />
+            Tường Lửa Ứng Dụng Web Đa Tầng &amp; Kiến Trúc Module Mở
+          </h1>
+          <p class="hero-desc">
+            Giải pháp bảo vệ ứng dụng Web hiệu năng cao kết hợp <strong>HAProxy 2.8 SPOE Fast-Path</strong>,
+            <strong>Coraza WAF Engine (OWASP CRS v4)</strong>, phân tích AI/JA3, xác thực đa lớp Zero-Trust và
+            <strong>Module Hub</strong> cho phép cộng đồng thay thế nóng Engine, bộ luật và Proxy Adapter.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn btn-emerald" href="#download">
+              <i class="fa-solid fa-file-zipper"></i>
+              <span>Tải File .tar.gz Cài Đặt</span>
+            </a>
+            <a class="btn btn-primary" href="#docs" data-open-tab="deploy">
+              <i class="fa-solid fa-book-open"></i>
+              <span>Xem Tài Liệu Kỹ Thuật</span>
+            </a>
+            <a class="btn btn-outline" href="https://github.com/AiMung/Coraza_WAF_SPOA_HAProxy" target="_blank" rel="noopener">
+              <i class="fa-brands fa-github"></i>
+              <span>Coi Mã Nguồn GitHub</span>
+            </a>
+            <a class="btn btn-outline" data-link="demolab" href="http://192.168.246.100/" target="_blank" rel="noopener">
+              <i class="fa-solid fa-flask-vial"></i>
+              <span>Mở Web Demo Lab</span>
+            </a>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="metric-box">
+              <div class="metric-val">&lt; 2ms</div>
+              <div class="metric-lbl">Độ trễ SPOP v2.0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-val">6 Slots</div>
+              <div class="metric-lbl">Module Thay Thế Nóng</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-val">CRS v4</div>
+              <div class="metric-lbl">OWASP Top 10 + CVE</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-val">2-Step</div>
+              <div class="metric-lbl">Triển Khai 1-Click</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Pipeline Architecture -->
+        <div class="arch-panel">
+          <div class="arch-panel-head">
+            <span><i class="fa-solid fa-diagram-project"></i> LUỒNG XỬ LÝ PACKET INTERACTIVE</span>
+            <span style="color: #34d399;">● Bấm từng tầng để xem chi tiết</span>
+          </div>
+          <div class="pipeline-nodes">
+            <button type="button" class="pipe-node active" data-node="client">
+              <div class="pipe-icon" style="background: rgba(244,63,94,0.16); color: #fb7185;"><i class="fa-solid fa-user-secret"></i></div>
+              <div>
+                <div style="font-weight: 700; font-size: 13.5px;">Client / Attacker Traffic</div>
+                <div style="font-size: 11.5px; color: #94a3b8;">HTTP :80 · HTTPS TLS 1.3 :443 · X-Forwarded-For</div>
+              </div>
+            </button>
+            <button type="button" class="pipe-node" data-node="haproxy">
+              <div class="pipe-icon" style="background: rgba(56,189,248,0.16); color: #38bdf8;"><i class="fa-solid fa-bolt"></i></div>
+              <div>
+                <div style="font-weight: 700; font-size: 13.5px;">Tầng 1: HAProxy 2.8 Edge Fast-Path</div>
+                <div style="font-size: 11.5px; color: #94a3b8;">IP ACL · Geo-Fencing · Scanner Shield · Stick-Table CC</div>
+              </div>
+            </button>
+            <button type="button" class="pipe-node" data-node="spoa">
+              <div class="pipe-icon" style="background: rgba(16,185,129,0.16); color: #34d399;"><i class="fa-solid fa-shield-virus"></i></div>
+              <div>
+                <div style="font-weight: 700; font-size: 13.5px;">Tầng 2: Pluggable WAF SPOA Engine</div>
+                <div style="font-size: 11.5px; color: #94a3b8;">SPOP Binary :9000 · Coraza / ModSecurity / AI Engine</div>
+              </div>
+            </button>
+            <button type="button" class="pipe-node" data-node="control">
+              <div class="pipe-icon" style="background: rgba(129,140,248,0.16); color: #a5b4fc;"><i class="fa-solid fa-microchip"></i></div>
+              <div>
+                <div style="font-weight: 700; font-size: 13.5px;">Control Plane: Go API + React SOC</div>
+                <div style="font-size: 11.5px; color: #94a3b8;">SQLite WAL · GeoLite2 · Telegram Bot · SIEM CEF</div>
+              </div>
+            </button>
+          </div>
+          <div class="pipe-detail-box" id="pipeDetailBox">
+            <strong style="color:#38bdf8;display:block;margin-bottom:4px;">1. Client / Attacker Traffic Entry</strong>
+            <span>Mọi lưu lượng HTTP/HTTPS (:80, :443) đi qua tầng biên trước khi chạm vào máy chủ Web gốc (Origin Server). Hỗ trợ giữ nguyên IP thật qua X-Forwarded-For, X-Real-IP, CF-Connecting-IP.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Release Bundles -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">GÓI PHÁT HÀNH ĐÓNG GÓI SẴN (1-CLICK DEPLOYMENT)</div>
+          <h2>Tải Xuống &amp; Giải Nén Để Dùng Ngay Trong 2 Phút</h2>
+          <p>Dành cho bạn bè, hội đồng kiểm thử hoặc triển khai trên máy ảo Ubuntu/Debian mới. Sạch hoàn toàn log và database cũ, tự động sinh mật khẩu Super Admin bảo mật lúc khởi chạy.</p>
+        </div>
+
+        <div class="download-grid">
+          <!-- Online Bundle -->
+          <div class="card card-featured">
+            <span class="card-badge" style="background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid rgba(16,185,129,0.4);">
+              KHUYÊN DÙNG · CÓ INTERNET
+            </span>
+            <h3 style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">DLU WAF Online Release Bundle</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted);">Tệp nén gọn nhẹ (~52 MB), tự động cài Docker (nếu máy chưa có) và build trực tiếp từ mã nguồn chuẩn.</p>
+            <ul class="spec-list">
+              <li><i class="fa-solid fa-check"></i> File: <code>dlu-waf-enterprise-release.tar.gz</code></li>
+              <li><i class="fa-solid fa-check"></i> Đầy đủ React <code>dist</code> (không cần cài NodeJS)</li>
+              <li><i class="fa-solid fa-check"></i> Tích hợp sẵn GeoLite2-City.mmdb offline &amp; CLI <code>dluwaf</code></li>
+              <li><i class="fa-solid fa-check"></i> Kèm Module Hub, SSL 8443 &amp; Demo Web Suite</li>
+            </ul>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <a class="btn btn-emerald" href="/downloads/dlu-waf-enterprise-release.tar.gz">
+                <i class="fa-solid fa-download"></i>
+                <span>Tải Online .tar.gz</span>
+              </a>
+              <a class="btn btn-outline" href="https://github.com/AiMung/Coraza_WAF_SPOA_HAProxy" target="_blank" rel="noopener">
+                <i class="fa-brands fa-git-alt"></i>
+                <span>Hoặc Git Clone</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Offline Bundle -->
+          <div class="card">
+            <span class="card-badge" style="background: rgba(56,189,248,0.16); color: #38bdf8; border: 1px solid rgba(56,189,248,0.35);">
+              AIR-GAPPED · KHÔNG CẦN INTERNET
+            </span>
+            <h3 style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">DLU WAF Offline Bundle</h3>
+            <p style="font-size: 13.5px; color: var(--text-muted);">Đóng gói kèm sẵn toàn bộ 4 Docker Images (<code>docker-images.tar</code>), dựng hệ thống trong môi trường mạng cô lập.</p>
+            <ul class="spec-list">
+              <li><i class="fa-solid fa-check"></i> File: <code>dlu-waf-enterprise-offline.tar.gz</code></li>
+              <li><i class="fa-solid fa-check"></i> Chứa sẵn Image: HAProxy, Coraza SPOA, Go Backend, Nginx Demo</li>
+              <li><i class="fa-solid fa-check"></i> Không cần tải gói từ Docker Hub khi trình diễn hội đồng</li>
+              <li><i class="fa-solid fa-check"></i> Khởi động tự động nạp images bằng <code>./waf.sh start</code></li>
+            </ul>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <a class="btn btn-primary" href="/downloads/dlu-waf-enterprise-offline.tar.gz">
+                <i class="fa-solid fa-hard-drive"></i>
+                <span>Tải Offline .tar.gz</span>
+              </a>
+              <a class="btn btn-outline" href="#docs" data-open-tab="deploy">
+                <i class="fa-solid fa-terminal"></i>
+                <span>Xem Lệnh Tự Build</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="code-wrap" style="margin-top: 24px;">
+          <div class="code-header">
+            <span>BASH · 2 BƯỚC GIẢI NÉN &amp; CHẠY NGAY (UBUNTU / DEBIAN)</span>
+            <button type="button" class="copy-btn"><i class="fa-regular fa-copy"></i> Copy</button>
+          </div>
+          <pre>tar -xzf dlu-waf-enterprise-release.tar.gz &amp;&amp; cd dlu-waf-enterprise
+chmod +x *.sh &amp;&amp; ./waf.sh start</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pluggable Module Architecture -->
+    <section id="modules" class="section" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">OPEN-SOURCE PLUGGABLE ARCHITECTURE</div>
+          <h2>Kiến Trúc Thay Thế Module Nóng (DLU WAF Module Hub)</h2>
+          <p>Không khóa cứng vào một engine duy nhất. DLU WAF tách rời từng lớp xử lý qua giao diện chuẩn hóa để lập trình viên và cộng đồng dễ dàng thay thế hoặc mở rộng plugin mới.</p>
+        </div>
+
+        <div class="module-grid">
+          <div class="module-card">
+            <span class="module-slot-tag">slot: waf_engine · SPOP v2.0</span>
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 6px;">WAF Inspection Engine (L7)</h3>
+            <p style="font-size: 13px; color: var(--text-muted);">Thay nóng dịch vụ kiểm tra payload qua TCP :9000 và tự động cập nhật HAProxy backend SPOE.</p>
+            <div class="module-providers">
+              <span class="provider-chip active">Coraza SPOA v3</span>
+              <span class="provider-chip">ModSecurity v3 SPOA</span>
+              <span class="provider-chip">Custom AI/ML SPOA</span>
+            </div>
+          </div>
+
+          <div class="module-card">
+            <span class="module-slot-tag">slot: edge_proxy · Adapter</span>
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 6px;">Edge Reverse Proxy (L4/L7)</h3>
+            <p style="font-size: 13px; color: var(--text-muted);">Đồng bộ trực tiếp HAProxy 2.8 hoặc kết xuất tức thì cấu hình tương thích cho Nginx/OpenResty và Envoy.</p>
+            <div class="module-providers">
+              <span class="provider-chip active">HAProxy 2.8</span>
+              <span class="provider-chip">Nginx / OpenResty</span>
+              <span class="provider-chip">Envoy ext_authz</span>
+            </div>
+          </div>
+
+          <div class="module-card">
+            <span class="module-slot-tag">slot: ruleset_pack · SIGHUP</span>
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 6px;">WAF Rule Set Pack</h3>
+            <p style="font-size: 13px; color: var(--text-muted);">Chuyển đổi giữa OWASP CRS v4 PL1 cân bằng, Strict PL2 hoặc chế độ siêu nhẹ chỉ chạy CVE Virtual Patch.</p>
+            <div class="module-providers">
+              <span class="provider-chip active">OWASP CRS v4 PL1</span>
+              <span class="provider-chip">Strict PL2</span>
+              <span class="provider-chip">Virtual Patch Lite</span>
+            </div>
+          </div>
+
+          <div class="module-card">
+            <span class="module-slot-tag">slot: bot_challenge · Provider</span>
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 6px;">Bot &amp; Human Challenge</h3>
+            <p style="font-size: 13px; color: var(--text-muted);">Lựa chọn xác thực nội bộ PoW không phụ thuộc Internet, Cloudflare Turnstile hoặc Math CAPTCHA.</p>
+            <div class="module-providers">
+              <span class="provider-chip active">DLU WAF PoW Shield</span>
+              <span class="provider-chip">Cloudflare Turnstile</span>
+              <span class="provider-chip">Offline Math CAPTCHA</span>
+            </div>
+          </div>
+
+          <div class="module-card">
+            <span class="module-slot-tag">slot: threat_intel · GeoIP</span>
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 6px;">Threat Intel &amp; GeoIP Resolver</h3>
+            <p style="font-size: 13px; color: var(--text-muted);">Tra cứu tọa độ từ CSDL MaxMind GeoLite2-City.mmdb nội bộ hoặc bản đồ CIDR tốc độ cao tại HAProxy.</p>
+            <div class="module-providers">
+              <span class="provider-chip active">MaxMind GeoLite2</span>
+              <span class="provider-chip">HAProxy CIDR Map</span>
+            </div>
+          </div>
+
+          <div class="module-card">
+            <span class="module-slot-tag">slot: siem_exporter · LogSink</span>
+            <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 6px;">Telemetry &amp; SIEM Driver</h3>
+            <p style="font-size: 13px; color: var(--text-muted);">Đẩy sự cố thời gian thực theo chuẩn ArcSight CEF Syslog hoặc ELK Stack NDJSON qua TCP/UDP.</p>
+            <div class="module-providers">
+              <span class="provider-chip active">ArcSight CEF Syslog</span>
+              <span class="provider-chip">ELK NDJSON</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ultra-Detailed Technical & Usage Documentation Portal -->
+    <section id="docs" class="section" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">DOCUMENTATION &amp; TECHNICAL DEPLOYMENT BLUEPRINT</div>
+          <h2>Tài Liệu Hướng Dẫn Sử Dụng &amp; Triển Khai Kỹ Thuật Toàn Diện</h2>
+          <p>Toàn bộ đặc tả kiến trúc, quy trình vận hành từng màn hình Dashboard, bảo mật Zero-Trust, và hướng dẫn lập trình module mở.</p>
+        </div>
+
+        <div class="docs-shell">
+          <div class="docs-tabs">
+            <button type="button" class="doc-tab-btn active" data-tab="usage">
+              <i class="fa-solid fa-compass"></i>
+              <span>1. Hướng Dẫn Sử Dụng A–Z</span>
+            </button>
+            <button type="button" class="doc-tab-btn" data-tab="deploy">
+              <i class="fa-solid fa-server"></i>
+              <span>2. Triển Khai Kỹ Thuật &amp; Kiến Trúc</span>
+            </button>
+            <button type="button" class="doc-tab-btn" data-tab="security">
+              <i class="fa-solid fa-user-shield"></i>
+              <span>3. Bảo Mật Nội Tại &amp; CLI dluwaf</span>
+            </button>
+            <button type="button" class="doc-tab-btn" data-tab="plugin">
+              <i class="fa-solid fa-cubes"></i>
+              <span>4. Phát Triển &amp; Thay Module (OSS)</span>
+            </button>
+            <button type="button" class="doc-tab-btn" onclick="window.print()" style="margin-left: auto; color: #38bdf8;">
+              <i class="fa-solid fa-print"></i>
+              <span>In / Xuất PDF</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: USAGE -->
+          <div class="doc-pane active" id="tab-usage">
+            <h3>1.1. Đăng Nhập &amp; Xác Thực Đa Lớp DLU WAF Dashboard</h3>
+            <p>Truy cập giao diện quản trị qua HTTP <code>http://&lt;IP_MÁY_CHỦ&gt;:8080</code> hoặc HTTPS TLS 1.3 <code>https://&lt;IP_MÁY_CHỦ&gt;:8443</code>. Ở lần khởi động đầu tiên, hệ thống tự sinh mật khẩu ngẫu nhiên chuẩn BCrypt lưu tại <code>INITIAL_ADMIN_CREDENTIALS.txt</code> (xem nhanh bằng <code>dluwaf password</code>).</p>
+            <ul>
+              <li><strong>Đăng nhập Mật khẩu + 2FA TOTP:</strong> Vào <em>Cài Đặt → Mật Khẩu &amp; 2FA</em> để quét mã QR vào Google Authenticator / Microsoft Authenticator. Backend tích hợp <strong>NTP Time-Sync Guard</strong> tự bù lệch đồng hồ máy ảo.</li>
+              <li><strong>Đăng nhập QR Di Động (Dual-Channel Match-Code):</strong> Chọn tab <em>Quét Mã QR</em>, dùng điện thoại quét QR để mở <code>/qr-auth</code>, chạm đúng số đối chiếu 2 chữ số trên màn hình máy tính và nhập PIN quản trị.</li>
+            </ul>
+
+            <h3>1.2. Bản Đồ Chức Năng Toàn Bộ 10 Phân Hệ Quản Trị</h3>
+            <table class="doc-table">
+              <thead>
+                <tr>
+                  <th>Phân Hệ</th>
+                  <th>Chức Năng Cốt Lõi</th>
+                  <th>Thao Tác Thực Tế</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. Tổng Quan (Overview)</strong></td>
+                  <td>Giám sát lưu lượng HTTP, tỷ lệ chặn, bản đồ nguồn tấn công, CPU/RAM/Load, mô phỏng tấn công &amp; xuất Báo Cáo An Ninh PDF.</td>
+                  <td>Bấm <em>Xuất Báo Cáo An Ninh</em> để tạo báo cáo tổng hợp A4 in cho hội đồng/lãnh đạo.</td>
+                </tr>
+                <tr>
+                  <td><strong>2. Website Bảo Vệ</strong></td>
+                  <td>Điều phối Multi-Tenant Virtual Host trên HAProxy, chuyển đổi 3 trạng thái <code>Prevention / Detection / Bypass</code>, cấu hình Rate Limit RPM, Auto SSL / Custom Cert, Ping &amp; Test WAF 5 vector.</td>
+                  <td>Đặt site Demo ở <code>Bypass</code> để chứng minh lỗ hổng SQLi/XSS trước khi bật <code>Prevention</code> để WAF chặn 403 tức thì.</td>
+                </tr>
+                <tr>
+                  <td><strong>3. Nhật Ký Sự Cố</strong></td>
+                  <td>Phân tích pháp chứng đa tầng (Hex/Base64/Decoded URI), chấm điểm bất thường AI, nhận diện giả mạo TLS JA3, Ban IP 1-chạm hoặc tạo Rule Exclusion triệt tiêu cảnh báo giả.</td>
+                  <td>Mở chi tiết log bất kỳ → bấm <em>Chặn IP</em> hoặc <em>Tạo Ngoại Lệ Rule</em> nếu đó là false-positive.</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Kiểm Soát IP &amp; Geo-Fencing</strong></td>
+                  <td>Đồng bộ IP Blacklist/Whitelist xuống cả HAProxy L4 và Coraza Phase 1 với bộ đếm TTL tự gỡ; chặn/cho phép quốc gia theo chính sách Default-Allow hoặc VN-Only.</td>
+                  <td>Thêm IP với TTL <code>15m / 1h / 24h</code> hoặc chặn quốc gia rồi kiểm thử bằng header <code>X-Simulated-Country</code>.</td>
+                </tr>
+                <tr>
+                  <td><strong>5. Quy Tắc Tùy Chỉnh (Custom Rules)</strong></td>
+                  <td>Soạn thảo &amp; kiểm thử cú pháp ModSecurity SecRule chuẩn RFC, tích hợp kho Virtual Patch CVE (Log4j, Spring4Shell), nạp nóng SIGHUP không rớt kết nối.</td>
+                  <td>Chọn mẫu CVE 1-chạm hoặc viết luật <code>SecRule</code> mới → bấm <em>Kiểm tra cú pháp</em> → <em>Lưu &amp; Áp dụng</em>.</td>
+                </tr>
+                <tr>
+                  <td><strong>6. Chống CC &amp; Bot</strong></td>
+                  <td>Cấu hình ngưỡng HTTP Flood Stick-Table, chế độ 429 hoặc thử thách trình duyệt PoW/Turnstile <code>/waf-challenge</code>, chặn Vulnerability Scanners.</td>
+                  <td>Đặt ngưỡng thấp khi demo flood trên trang <code>/login.html</code> để kích hoạt khiên chống CC.</td>
+                </tr>
+                <tr>
+                  <td><strong>7. Cảnh Báo &amp; Tích Hợp</strong></td>
+                  <td>Bot Telegram 2 chiều (chặn IP, bật Under Attack Mode từ điện thoại), Email báo cáo định kỳ 08:00, Webhook Discord/Slack, đẩy log SIEM CEF/ELK.</td>
+                  <td>Nhập Bot Token → bấm <em>Dò Chat ID</em> → gửi cảnh báo thử nghiệm &amp; điều khiển ngược từ Telegram.</td>
+                </tr>
+                <tr>
+                  <td><strong>8. Module Hub (OSS)</strong></td>
+                  <td>Thay thế nóng nhân WAF SPOP, đổi gói luật CRS/Lite, xuất cấu hình Nginx/Envoy và cắm thêm plugin cộng đồng.</td>
+                  <td>Chọn slot cần đổi → nhấn <em>Test</em> kiểm tra kết nối → bấm <em>Thay Module</em>.</td>
+                </tr>
+                <tr>
+                  <td><strong>9. Web Terminal CLI</strong></td>
+                  <td>Điều khiển cụm <code>dluwaf</code>, xem log container trực tiếp trên trình duyệt (chỉ dành cho SuperAdmin &amp; SecOps).</td>
+                  <td>Gõ <code>dluwaf status</code>, <code>dluwaf test</code>, <code>docker ps</code>.</td>
+                </tr>
+                <tr>
+                  <td><strong>10. Cài Đặt &amp; RBAC</strong></td>
+                  <td>Quản lý tài khoản 3 vai trò (<code>superadmin</code>, <code>secops</code>, <code>auditor</code>), thiết lập 2FA, Audit Trail ISO 27001, chính sách xoay vòng Log Retention &amp; Backup JSON.</td>
+                  <td>Tạo tài khoản <code>auditor</code> để kiểm chứng chính sách Read-Only bị chặn mọi thao tác ghi (403).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- TAB 2: TECHNICAL DEPLOYMENT -->
+          <div class="doc-pane" id="tab-deploy">
+            <h3>2.1. Yêu Cầu Hạ Tầng &amp; Cổng Mạng (Ports Matrix)</h3>
+            <table class="doc-table">
+              <thead>
+                <tr>
+                  <th>Thành Phần</th>
+                  <th>Cổng (Port)</th>
+                  <th>Giao Thức</th>
+                  <th>Vai Trò Kỹ Thuật</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>haproxy</code> (Edge Gateway)</td>
+                  <td><code>80</code>, <code>443</code></td>
+                  <td>HTTP / HTTPS TLS 1.3</td>
+                  <td>Cửa ngõ Reverse Proxy bảo vệ các ứng dụng Web đích (Virtual Hosts).</td>
+                </tr>
+                <tr>
+                  <td><code>haproxy</code> (Dashboard SSL)</td>
+                  <td><code>8443</code></td>
+                  <td>HTTPS TLS 1.3 (ALPN h2)</td>
+                  <td>Cổng quản trị Dashboard mã hóa SSL chuyên biệt cho đội SOC.</td>
+                </tr>
+                <tr>
+                  <td><code>haproxy</code> (Telemetry Stats)</td>
+                  <td><code>8404</code></td>
+                  <td>HTTP CSV (Basic Auth)</td>
+                  <td>Cung cấp QPS, băng thông Tx/Rx, trạng thái backend cho Go Backend.</td>
+                </tr>
+                <tr>
+                  <td><code>waf-backend</code> (Control Plane)</td>
+                  <td><code>8080</code> / <code>5140/udp</code></td>
+                  <td>HTTP + WebSocket / Syslog</td>
+                  <td>Go Gin REST API, React UI, SQLite WAL, nhận HAProxy L1 Syslog UDP :5140.</td>
+                </tr>
+                <tr>
+                  <td><code>coraza-spoa</code> (Inspection Engine)</td>
+                  <td><code>9000</code> (internal)</td>
+                  <td>SPOP v2.0 Binary TCP</td>
+                  <td>Coraza WAF Engine xử lý OWASP CRS v4 + Custom Rules độc lập theo non-blocking SPOE.</td>
+                </tr>
+                <tr>
+                  <td><code>protected-app</code> (Demo Suite)</td>
+                  <td><code>80</code> (internal)</td>
+                  <td>HTTP (Nginx Alpine)</td>
+                  <td>Cụm ứng dụng web mẫu kiểm thử lỗ hổng (<code>index.html</code>, <code>shop.html</code>, <code>login.html</code>, <code>portal.html</code>).</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <h3>2.2. Quy Trình Triển Khai Bằng Docker Compose (Production / Lab)</h3>
+            <div class="code-wrap">
+              <div class="code-header">
+                <span>BASH · TRIỂN KHAI CHUẨN TỪ SOURCE HOẶC GÓI RELEASE</span>
+                <button type="button" class="copy-btn"><i class="fa-regular fa-copy"></i> Copy</button>
+              </div>
+              <pre># 1. Clone hoặc giải nén gói release
+git clone https://github.com/AiMung/Coraza_WAF_SPOA_HAProxy.git
+cd Coraza_WAF_SPOA_HAProxy
+
+# 2. (Tùy chọn) Build lại giao diện React nếu có chỉnh sửa frontend/src
+cd frontend &amp;&amp; npm install &amp;&amp; npm run build &amp;&amp; cd ..
+
+# 3. Khởi chạy toàn bộ cụm 4 container + tự cấu hình CLI dluwaf
+chmod +x *.sh &amp;&amp; ./waf.sh start
+
+# 4. Kiểm tra trạng thái &amp; lấy mật khẩu Super Admin khởi tạo
+dluwaf status
+dluwaf password</pre>
+            </div>
+
+            <h3>2.3. Triển Khai Bảo Vệ Máy Chủ Web Thật Trên Máy Khác (Multi-Machine Gateway)</h3>
+            <ol>
+              <li>Đặt card mạng máy ảo WAF ở chế độ <strong>Bridged Adapter</strong> để nhận IP cùng dải LAN với máy bạn/máy chủ thật.</li>
+              <li>Trong tab <strong>Website Bảo Vệ</strong>, nhấn <strong>+ Thêm Website Mới</strong>, nhập tên miền (hoặc IP WAF) và trỏ <strong>Upstream Target</strong> tới IP:Port máy chủ thật (ví dụ <code>192.168.1.55:3000</code>).</li>
+              <li>Go Backend tự động biên dịch template <code>haproxy.cfg</code>, kiểm tra an toàn và gửi tín hiệu <code>SIGHUP</code> sang container <code>haproxy</code> mà không làm rớt kết nối đang hoạt động (Zero-Downtime Reload).</li>
+            </ol>
+
+            <h3>2.4. Tự Đóng Gói 2 File Phát Hành (.tar.gz) Cho Nhóm Kiểm Thử</h3>
+            <div class="code-wrap">
+              <div class="code-header">
+                <span>BASH · SCRIPT ĐÓNG GÓI SẠCH (CLEAN SLATE - 0 LOG CŨ, 0 DB CŨ)</span>
+                <button type="button" class="copy-btn"><i class="fa-regular fa-copy"></i> Copy</button>
+              </div>
+              <pre># Tạo gói Online (~52MB)
+./package_release.sh
+
+# Tạo gói Offline Air-gapped (kèm sẵn docker-images.tar)
+./package_release.sh --offline</pre>
+            </div>
+          </div>
+
+          <!-- TAB 3: HARDENING & CLI -->
+          <div class="doc-pane" id="tab-security">
+            <h3>3.1. Các Cơ Chế Bảo Mật Nội Tại Đã Chuẩn Hóa</h3>
+            <ul>
+              <li><strong>Zero-Touch First Boot:</strong> Tự sinh khóa bí mật JWT HMAC 64-byte lưu trong SQLite và mật khẩu ngẫu nhiên 14 ký tự băm bằng <code>BCrypt (cost=12)</code> khi khởi tạo DB trống.</li>
+              <li><strong>Anti-Session Hijacking &amp; Revocation:</strong> JWT RFC 7519 gắn Device Fingerprint (<code>User-Agent + /24 Subnet</code>) kèm bảng <code>revoked_tokens</code> thu hồi tức thì khi Logout.</li>
+              <li><strong>Adaptive CAPTCHA &amp; Brute-Force Lockout:</strong> Nhập sai quá 3 lần kích hoạt CAPTCHA (Cloudflare Turnstile hoặc Math Puzzle HMAC); sai 5 lần khóa IP+User 15 phút.</li>
+              <li><strong>NTP Time-Sync Guard cho Google Authenticator:</strong> Khi đồng hồ máy ảo bị trôi sau sleep/resume, Backend tự đo chênh lệch chuẩn SNTP (UDP :123) / HTTPS Date header để xác thực TOTP chính xác 100%.</li>
+              <li><strong>Zero-Bloat Storage Protection:</strong> Daemon nền tự xoay vòng cắt tỉa <code>audit.log</code>, nén sao lưu lạnh <code>.tar.gz</code> (có thể đẩy thẳng lên Telegram theo quy tắc 3-2-1) và dọn bản ghi SQLite quá hạn.</li>
+            </ul>
+
+            <h3>3.2. Bảng Lệnh Quản Trị Nhanh (<code>dluwaf</code> CLI)</h3>
+            <table class="doc-table">
+              <thead>
+                <tr><th>Lệnh</th><th>Tác Dụng</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>dluwaf start / stop / restart</code></td><td>Khởi động, tạm dừng hoặc khởi động lại toàn bộ cụm container WAF.</td></tr>
+                <tr><td><code>dluwaf status</code></td><td>Hiển thị CPU, RAM, trạng thái từng dịch vụ, số rule đang chạy và cảnh báo hệ thống.</td></tr>
+                <tr><td><code>dluwaf password</code></td><td>Xem mật khẩu Super Admin được cấp phát lúc cài đặt lần đầu.</td></tr>
+                <tr><td><code>dluwaf reset-password</code></td><td>Đặt lại mật khẩu quản trị viên (tự động sinh mật khẩu mạnh nếu để trống).</td></tr>
+                <tr><td><code>dluwaf unlock [user]</code></td><td>Gỡ khóa tài khoản ngay lập tức nếu bị khóa do nhập sai mật khẩu 5 lần.</td></tr>
+                <tr><td><code>dluwaf test</code></td><td>Chạy bộ bắn thử tấn công tự động (SQLi, XSS, LFI, Scanner) xác minh WAF chặn 403.</td></tr>
+                <tr><td><code>dluwaf logs [service]</code></td><td>Xem log realtime của <code>waf-backend</code>, <code>coraza-spoa</code> hoặc <code>haproxy</code>.</td></tr>
+              </tbody>
+            </table>
+
+            <div class="callout warn">
+              <strong>Lưu ý đồng hồ hệ điều hành VM:</strong> Dù DLU WAF Backend đã tự động bù lệch giờ NTP cho Google Authenticator, nếu máy ảo bị trôi giờ quá xa sau khi sleep dài ngày, bạn nên chạy <code>sudo chronyc makestep</code> để đồng bộ lại timestamp của kernel Linux và file log.
+            </div>
+          </div>
+
+          <!-- TAB 4: PLUGIN & MODULE DEVELOPMENT -->
+          <div class="doc-pane" id="tab-plugin">
+            <h3>4.1. Cách Thay Thế Module Đang Chạy Trên Giao Diện</h3>
+            <ol>
+              <li>Mở menu <strong>Module Hub (Mở)</strong> ở thanh điều hướng bên trái Dashboard.</li>
+              <li>Chọn nhóm slot tương ứng (VD: <em>WAF Inspection Engine</em>, <em>WAF Rule Set Pack</em>, <em>Edge Reverse Proxy</em>).</li>
+              <li>Chỉnh sửa Endpoint/Target nếu trỏ sang container ngoài (VD: <code>modsecurity-spoa:9000</code>), bấm <strong>Test</strong> để kiểm tra cổng TCP/tệp dữ liệu, rồi bấm <strong>Thay Module</strong>.</li>
+            </ol>
+
+            <h3>4.2. Chuẩn Giao Tiếp Để Lập Trình &amp; Cắm Module Mã Nguồn Mở Mới</h3>
+            <p>Vì DLU WAF sử dụng kiến trúc tách rời giữa Edge Proxy và Inspection Engine qua giao thức <strong>HAProxy SPOP v2.0</strong>, cộng đồng có thể tự viết một WAF Engine bằng Go, Rust, Python hoặc C++ (như LibModSecurity3, ML Anomaly Detector):</p>
+            <div class="code-wrap">
+              <div class="code-header">
+                <span>HTTP · ĐĂNG KÝ PLUGIN MỚI QUA REST API (/api/modules/register)</span>
+                <button type="button" class="copy-btn"><i class="fa-regular fa-copy"></i> Copy</button>
+              </div>
+              <pre>curl -X POST http://127.0.0.1:8080/api/modules/register \
+  -H "Authorization: Bearer &lt;JWT_TOKEN&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": "modsec-cpp-node1",
+    "slot": "waf_engine",
+    "name": "ModSecurity v3 C++ Engine",
+    "version": "v3.0.12",
+    "author": "Your Open-Source Team",
+    "driver": "spop-v2",
+    "endpoint": "192.168.246.120:9000",
+    "description": "Custom ModSecurity SPOA node plugged into DLU WAF"
+  }'</pre>
+            </div>
+            <p>Ngoài ra, ở slot <code>edge_proxy</code>, bạn có thể bấm <strong>Xuất Config</strong> trên thẻ <em>Nginx + OpenResty</em> hoặc <em>Envoy Proxy</em> để lấy ngay tệp cấu hình <code>nginx.conf</code> / <code>envoy.yaml</code> đã được sinh tự động từ toàn bộ danh sách Website trong CSDL của DLU WAF.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p><strong>DLU WAF Enterprise</strong> · Mã Nguồn Mở Bảo Vệ Ứng Dụng Web Đa Tầng · Khoa Công Nghệ Thông Tin — Trường Đại Học Đà Lạt</p>
+      <p style="margin-top: 6px;">HAProxy 2.8 SPOE · Coraza WAF (OWASP CRS v4) · Go Management API · React SOC Dashboard</p>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

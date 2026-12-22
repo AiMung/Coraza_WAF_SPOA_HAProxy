@@ -161,7 +161,7 @@ Content-Type: text/html; charset=UTF-8
 
         <div class="footer">
             <i class="fa-solid fa-shield" style="color: #6366f1;"></i>
-            <span>Bảo vệ bởi <strong>DLU aaWAF</strong> · Đại Học Đà Lạt</span>
+            <span>Bảo vệ bởi <strong>DLU WAF</strong> · Đại Học Đà Lạt</span>
         </div>
     </div>
 

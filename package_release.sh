@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# aaWAF ENTERPRISE · KỊCH BẢN ĐÓNG GÓI TỰ ĐỘNG (1-CLICK RELEASE PACKAGER)
+# DLU WAF ENTERPRISE · KỊCH BẢN ĐÓNG GÓI TỰ ĐỘNG (1-CLICK RELEASE PACKAGER)
 # Tạo file lưu trữ nén sạch .tar.gz sẵn sàng chuyển giao sang máy ảo khác
 # ==============================================================================
 set -euo pipefail
@@ -74,6 +74,8 @@ fi
 cp -r "$ROOT/coraza-spoa" "$STAGE_DIR/"
 cp -r "$ROOT/haproxy" "$STAGE_DIR/"
 cp -r "$ROOT/protected-app" "$STAGE_DIR/"
+cp -r "$ROOT/landing" "$STAGE_DIR/" 2>/dev/null || true
+mkdir -p "$STAGE_DIR/releases" && touch "$STAGE_DIR/releases/.gitkeep"
 
 # Sao chép bản build frontend (chỉ dist, KHÔNG sao chép node_modules nặng nề)
 mkdir -p "$STAGE_DIR/frontend"

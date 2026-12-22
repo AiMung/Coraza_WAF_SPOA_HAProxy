@@ -196,5 +196,12 @@ export const wafApi = {
   // TLS Fingerprinting (JA3 / JA4 & User-Agent Spoofing Guard)
   inspectTLS: (payload) => apiSend('/tls/inspect', 'POST', payload),
   getTLSSignatures: () => apiGet('/tls/signatures'),
+  // Open-Source Pluggable Module Hub
+  getModules: () => apiGet('/modules'),
+  switchModule: (id, endpoint = '') => apiSend('/modules/switch', 'POST', { id, endpoint }),
+  registerModule: (payload) => apiSend('/modules/register', 'POST', payload),
+  deleteModule: (id) => apiSend(`/modules/${encodeURIComponent(id)}`, 'DELETE'),
+  testModule: (id, endpoint = '') => apiSend('/modules/test', 'POST', { id, endpoint }),
+  getAdapterConfig: (provider) => apiGet(`/modules/adapter-config?provider=${encodeURIComponent(provider)}`),
 };
 

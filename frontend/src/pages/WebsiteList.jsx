@@ -764,7 +764,7 @@ export default function WebsiteList({ stats = {} }) {
                   <span style={{ color: '#dc2626', fontWeight: 600 }}>curl -A "sqlmap/1.6" http://erp.company.vn/</span>
                   <span style={{ color: '#64748b' }}> → </span>
                   <span style={{ color: '#dc2626', fontWeight: 700 }}>403 Forbidden</span>
-                  <span style={{ color: '#64748b' }}> (X-Blocked-By: aaWAF-Scanner-Shield)</span>
+                  <span style={{ color: '#64748b' }}> (X-Blocked-By: DLU-WAF-Scanner-Shield)</span>
                 </div>
               </div>
             </div>

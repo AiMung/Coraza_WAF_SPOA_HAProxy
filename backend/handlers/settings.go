@@ -197,14 +197,14 @@ func BackupSettings(c *gin.Context) {
 	}
 
 	backupData := gin.H{
-		"version":      "aaWAF Enterprise v2.5",
+		"version":      "DLU WAF Enterprise v2.6",
 		"generated_at": time.Now().Format(time.RFC3339),
 		"settings":     settings,
 		"sites":        sites,
 		"ip_rules":     ipRules,
 	}
 
-	c.Header("Content-Disposition", "attachment; filename=aawaf_backup_"+time.Now().Format("20060102_150405")+".json")
+	c.Header("Content-Disposition", "attachment; filename=dlu_waf_backup_"+time.Now().Format("20060102_150405")+".json")
 	c.JSON(http.StatusOK, backupData)
 }
 

@@ -185,7 +185,7 @@ func SyncGeoRulesToHAProxy() error {
 			_ = os.WriteFile(filepath.Join(dir, "blocked_countries.lst"), []byte(content), 0644)
 			mapPath := filepath.Join(dir, "geoip.map")
 			if _, mapErr := os.Stat(mapPath); os.IsNotExist(mapErr) {
-				defaultMap := `# aaWAF GeoIP IP-to-Country Mapping (CIDR -> ISO Alpha-2)
+				defaultMap := `# DLU WAF GeoIP IP-to-Country Mapping (CIDR -> ISO Alpha-2)
 127.0.0.1/32 VN
 ::1/128 VN
 10.0.0.0/8 VN

@@ -225,7 +225,7 @@ func dispatchTerminalCommand(cmdStr, role string) (string, int) {
 		return runDirectCommand("uptime")
 
 	case "whoami":
-		return "root (aaWAF Enterprise Console Operator - UID 0)", 0
+		return "root (DLU WAF Enterprise Console Operator - UID 0)", 0
 
 	case "date":
 		return runDirectCommand("date")
@@ -436,7 +436,7 @@ func runDluwafSecurityAttackTest() (string, int) {
 }
 
 func renderTerminalHelp() string {
-	return `Danh mục lệnh Quản trị Web Terminal (aaWAF Enterprise Console):
+	return `Danh mục lệnh Quản trị Web Terminal (DLU WAF Enterprise Console):
 ==============================================================================
 LỆNH WAF CHUYÊN DỤNG (dluwaf):
   dluwaf status            Kiểm tra sức khỏe toàn bộ cụm HAProxy, Coraza, Go

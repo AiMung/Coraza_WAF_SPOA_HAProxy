@@ -1,4 +1,4 @@
-// aaWAF Enterprise Internationalization (i18n) Dictionary
+// DLU WAF Enterprise Internationalization (i18n) Dictionary
 // Supports Vietnamese (VI) and English (EN)
 
 export const translations = {
@@ -11,12 +11,13 @@ export const translations = {
     nav_rules: 'Quy Tắc Tùy Chỉnh',
     nav_bot: 'Chống CC & Bot',
     nav_telegram: 'Cảnh Báo An Ninh',
+    nav_modules: 'Module Hub (Mở)',
     nav_terminal: 'Web Terminal CLI',
     nav_settings: 'Cài Đặt',
     nav_logout: 'Đăng Xuất',
 
     // Login & Auth
-    login_title: 'Cổng Quản Trị DLU-WAF Enterprise',
+    login_title: 'Cổng Quản Trị DLU WAF Enterprise',
     login_subtitle: 'Tường Lửa Ứng Dụng Web — Xác Thực Hai Lớp & Phiên Bảo Mật SOC',
     login_username: 'Tài Khoản Quản Trị',
     login_password: 'Mật Khẩu Truy Cập',
@@ -26,7 +27,7 @@ export const translations = {
     login_loading: 'Đang xác thực an toàn...',
     login_default_hint: 'Tài khoản: admin (Lấy mật khẩu bằng lệnh: dluwaf password)',
     login_logout_title: 'Xác Nhận Đăng Xuất',
-    login_logout_confirm: 'Bạn có chắc chắn muốn đăng xuất khỏi phiên làm việc DLU-WAF không?',
+    login_logout_confirm: 'Bạn có chắc chắn muốn đăng xuất khỏi phiên làm việc DLU WAF không?',
     login_logout_btn: 'Xác Nhận Đăng Xuất',
     login_cancel_btn: 'Hủy Bỏ',
     btn_logout: 'Đăng Xuất',
@@ -42,13 +43,14 @@ export const translations = {
     login_role_badge: 'Quản Trị Viên Cấp Cao',
 
     // Header
-    hdr_title_overview: 'Trung Tâm Điều Hành An Ninh · DLU-WAF Enterprise',
+    hdr_title_overview: 'Trung Tâm Điều Hành An Ninh · DLU WAF Enterprise',
     hdr_title_website: 'Quản Lý Website & Virtual Hosts',
     hdr_title_logs: 'Nhật Ký Chặn & Điều Tra Pháp Y',
     hdr_title_ip_control: 'Kiểm Soát Truy Cập IP (Blacklist / Whitelist)',
     hdr_title_rules: 'Quy Tắc WAF Tùy Chỉnh (Custom Rules)',
     hdr_title_bot: 'Chống Tấn Công CC & Thử Thách Trình Duyệt',
     hdr_title_telegram: 'Trung Tâm Cảnh Báo Telegram & Gmail',
+    hdr_title_modules: 'Module Hub · Kiến Trúc Mở & Thay Thế Engine (DLU WAF)',
     hdr_title_settings: 'Cấu Hình Hệ Thống & Bảo Mật Quản Trị',
     hdr_ws_live: 'Trực Tuyến',
     hdr_ws_reconnecting: 'Đang Kết Nối Lại...',
@@ -415,6 +417,7 @@ export const translations = {
     nav_rules: 'Custom Rules',
     nav_bot: 'Bot & CC Shield',
     nav_telegram: 'Security Alerts',
+    nav_modules: 'Module Hub (OSS)',
     nav_terminal: 'Web Terminal CLI',
     nav_settings: 'Settings',
     nav_logout: 'Log Out',
@@ -453,6 +456,7 @@ export const translations = {
     hdr_title_rules: 'Custom WAF Rule Sets',
     hdr_title_bot: 'Anti-CC Flood & Browser Challenge',
     hdr_title_telegram: 'Telegram & Email Security Alerts',
+    hdr_title_modules: 'Module Hub · Open-Source Pluggable Architecture (DLU WAF)',
     hdr_title_settings: 'System Configuration & Hardening',
     hdr_ws_live: 'Live Stream',
     hdr_ws_reconnecting: 'Reconnecting...',

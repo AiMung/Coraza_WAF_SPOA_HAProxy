@@ -304,7 +304,7 @@ func SendTelegramArchive(filePath, summaryText string) error {
 		return nil // Telegram not enabled, skip silently
 	}
 
-	caption := fmt.Sprintf("📦 <b>aaWAF Cold Storage Archive Backup</b>\n\n%s\n\n🛡️ <i>Quy tắc 3-2-1: Bản sao lưu đám mây Telegram an toàn.</i>", summaryText)
+	caption := fmt.Sprintf("📦 <b>DLU WAF Cold Storage Archive Backup</b>\n\n%s\n\n🛡️ <i>Quy tắc 3-2-1: Bản sao lưu đám mây Telegram an toàn.</i>", summaryText)
 	return SendTelegramDocument(cfg.BotToken, cfg.ChatID, filePath, caption)
 }
 

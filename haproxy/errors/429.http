@@ -162,7 +162,7 @@ Retry-After: 60
 
         <div class="footer">
             <i class="fa-solid fa-shield" style="color: #f59e0b;"></i>
-            <span>Bảo vệ bởi <strong>DLU aaWAF</strong> · Đại Học Đà Lạt</span>
+            <span>Bảo vệ bởi <strong>DLU WAF</strong> · Đại Học Đà Lạt</span>
         </div>
     </div>
 

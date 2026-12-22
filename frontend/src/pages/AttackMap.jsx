@@ -135,7 +135,7 @@ export default function AttackMap({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#f8fafc', margin: 0 }}>
-                  aaWAF SOC Command Center
+                  DLU WAF SOC Command Center
                 </h2>
                 <span
                   style={{

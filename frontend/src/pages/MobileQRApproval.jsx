@@ -46,7 +46,7 @@ export default function MobileQRApproval() {
       }
     } catch (e) {
       setStatus('error');
-      setStatusMsg('Lỗi kết nối tới máy chủ aaWAF SOC Gateway.');
+      setStatusMsg('Lỗi kết nối tới máy chủ DLU WAF SOC Gateway.');
     } finally {
       setLoading(false);
     }
@@ -154,7 +154,7 @@ export default function MobileQRApproval() {
         </div>
 
         <h1 style={{ fontSize: '1.4rem', fontWeight: 800, margin: '0 0 0.3rem', letterSpacing: '-0.02em', color: '#fff' }}>
-          DLU-WAF SOC Mobile
+          DLU WAF SOC Mobile
         </h1>
         <p style={{ fontSize: '0.825rem', color: '#94a3b8', margin: '0 0 1.35rem' }}>
           Xác Thực Ủy Quyền Đăng Nhập Di Động (Zero-Trust 2FA)
@@ -386,7 +386,7 @@ export default function MobileQRApproval() {
         )}
 
         <div style={{ marginTop: '1.5rem', fontSize: '0.72rem', color: '#475569' }}>
-          aaWAF SOC Enterprise · Zero-Trust Multi-Factor Gateway
+          DLU WAF Enterprise · Zero-Trust Multi-Factor Gateway
         </div>
       </div>
     </div>

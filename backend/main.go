@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +73,8 @@ func main() {
 	// 10. Initialize Enterprise Extensions (Offline GeoIP, SIEM, Rate Limit, Exclusions, Webhooks, Geo-Fencing)
 	services.InitOfflineGeoIP()
 	services.SeedDefaultGeoRules()
+	services.SeedDefaultModules()
+	_ = services.SyncRulesetModuleOverride()
 	_ = services.SyncGeoRulesToHAProxy()
 	services.InitSIEMForwarder()
 	services.LoadRateLimitRules()
@@ -248,10 +251,50 @@ func main() {
 		api.POST("/ai/inspect", handlers.InspectPayloadWithAI)
 		api.POST("/tls/inspect", handlers.InspectClientTLS)
 		api.GET("/tls/signatures", handlers.GetKnownTLSSignatures)
+
+		// Open-Source Pluggable Module Hub (Hot-Swap Engines & Adapters)
+		api.GET("/modules", handlers.GetModules)
+		api.POST("/modules/switch", handlers.SwitchModule)
+		api.POST("/modules/register", handlers.RegisterCustomModule)
+		api.DELETE("/modules/:id", handlers.DeleteCustomModule)
+		api.POST("/modules/test", handlers.TestModuleHealth)
+		api.GET("/modules/adapter-config", handlers.ExportEdgeAdapterConfig)
 	}
 
-	// Browser Challenge Page (Cloudflare / aaWAF Challenge)
+	// Browser Challenge Page (Cloudflare / DLU WAF Challenge)
 	r.GET("/waf-challenge", handlers.ServeChallengePage)
+
+	// Serve Landing Page & Technical Documentation Portal
+	landingDir := "/app/landing"
+	if _, err := os.Stat(landingDir); os.IsNotExist(err) {
+		landingDir = "./landing"
+	}
+	if _, err := os.Stat(landingDir); err == nil {
+		r.GET("/landing", func(c *gin.Context) {
+			c.Redirect(http.StatusMovedPermanently, "/landing/")
+		})
+		r.Static("/landing", landingDir)
+	}
+
+	// Serve downloadable release bundles (.tar.gz) when available
+	r.GET("/downloads/:filename", func(c *gin.Context) {
+		fname := filepath.Base(c.Param("filename"))
+		if fname != "dlu-waf-enterprise-release.tar.gz" && fname != "dlu-waf-enterprise-offline.tar.gz" {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Gói phát hành không tồn tại"})
+			return
+		}
+		for _, base := range []string{"/app/releases", "."} {
+			candidate := filepath.Join(base, fname)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				c.FileAttachment(candidate, fname)
+				return
+			}
+		}
+		c.JSON(http.StatusNotFound, gin.H{
+			"error":   "Chưa tạo gói .tar.gz trên máy chủ này. Chạy ./package_release.sh để đóng gói.",
+			"command": "./package_release.sh",
+		})
+	})
 
 	// WebSocket Live Endpoint
 	r.GET("/ws", func(c *gin.Context) {

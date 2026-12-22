@@ -334,7 +334,7 @@ func ServeChallengePage(c *gin.Context) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Đang kiểm tra bảo mật · aaWAF Shield</title>
+  <title>Đang kiểm tra bảo mật · DLU WAF Shield</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -590,7 +590,7 @@ func ServeChallengePage(c *gin.Context) {
     </div>
 
     <h2>Đang Kiểm Tra Tính An Toàn Trình Duyệt</h2>
-    <p>Hệ thống aaWAF phát hiện tần suất truy cập cao (Anti-CC Shield). Vui lòng xác nhận bạn là con người để tiếp tục kết nối.</p>
+    <p>Hệ thống DLU WAF phát hiện tần suất truy cập cao (Anti-CC Shield). Vui lòng xác nhận bạn là con người để tiếp tục kết nối.</p>
 
     <!-- Cloudflare Official Turnstile (if real keys exist) -->
     %s
@@ -636,7 +636,7 @@ func ServeChallengePage(c *gin.Context) {
 
     <div class="footer-note">
       <i class="fa-solid fa-lock"></i>
-      <span>Được bảo vệ bởi Coraza SPOA WAF & aaWAF Engine</span>
+      <span>Được bảo vệ bởi DLU WAF Engine (Coraza SPOA)</span>
     </div>
   </div>
 

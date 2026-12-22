@@ -29,6 +29,7 @@ export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
     { id: 'rules', icon: 'fa-solid fa-pen-ruler', label: t('nav_rules') },
     { id: 'bot', icon: 'fa-solid fa-robot', label: t('nav_bot') },
     { id: 'telegram', icon: 'fa-brands fa-telegram', label: t('nav_telegram') },
+    { id: 'modules', icon: 'fa-solid fa-cubes', label: t('nav_modules') || 'Module Hub' },
     ...(user?.role === 'superadmin' || user?.role === 'secops'
       ? [{ id: 'terminal', icon: 'fa-solid fa-terminal', label: t('nav_terminal') || 'Web Terminal CLI' }]
       : []),
@@ -43,7 +44,7 @@ export default function Sidebar({ activeTab, setActiveTab, totalBlocked = 0 }) {
         </div>
         <div>
           <span className="brand-text">DLU WAF</span>
-          <div className="brand-sub">Enterprise · Coraza</div>
+          <div className="brand-sub">Open-Source · Enterprise</div>
         </div>
       </div>
 

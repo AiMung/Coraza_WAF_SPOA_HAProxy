@@ -245,13 +245,13 @@ backend protected-app-backend
     mode http
     server web_app protected-app:80 check
 
-# SPOE Coraza TCP backend
+# SPOE WAF Engine TCP backend (Dynamic from active waf_engine module)
 backend spoe-coraza
     mode tcp
     balance roundrobin
     timeout connect 5s
     timeout server 3m
-    server spoa coraza-spoa:9000
+    server spoa {{ .SPOAEndpoint }}
 
 # ========================================
 # Dedicated HTTPS Management Frontend (WAF Dashboard)
@@ -290,6 +290,7 @@ type templateData struct {
 	HasTargetDomains  bool
 	StatsUser         string
 	StatsPass         string
+	SPOAEndpoint      string
 }
 
 // SyncSitesToHAProxy reads all active protected sites and bot defense settings from the database,
@@ -396,6 +397,8 @@ func SyncSitesToHAProxy() error {
 		statsPass = "DLU-WAF_Stats_Secret_2026!"
 	}
 
+	spoaEndpoint := GetActiveSPOAEndpoint()
+
 	// 3. Prepare template data
 	data := templateData{
 		Sites:             sites,
@@ -412,6 +415,7 @@ func SyncSitesToHAProxy() error {
 		HasTargetDomains:  len(targetDomains) > 0,
 		StatsUser:         statsUser,
 		StatsPass:         statsPass,
+		SPOAEndpoint:      spoaEndpoint,
 	}
 
 	// 3. Parse and execute the HAProxy config template

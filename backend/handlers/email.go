@@ -78,10 +78,10 @@ func SendTestEmail(c *gin.Context) {
 		return
 	}
 
-	subject := "📧 [aaWAF Test] Xác Thực Kết Nối Email Thành Công"
+	subject := "📧 [DLU WAF] Xác Thực Kết Nối Email Thành Công"
 	body := `<div style="font-family: sans-serif; padding: 20px; color: #1e293b;">
 		<h2 style="color: #0284c7;">🎉 Kết Nối SMTP Gmail Thành Công!</h2>
-		<p>Hệ thống tường lửa <strong>aaWAF Enterprise</strong> đã thiết lập đường truyền gửi báo cáo an toàn tới hòm thư của bạn.</p>
+		<p>Hệ thống tường lửa <strong>DLU WAF Enterprise</strong> đã thiết lập đường truyền gửi báo cáo an toàn tới hòm thư của bạn.</p>
 		<p>Các báo cáo định kỳ và cảnh báo xâm nhập mức độ cao sẽ được chuyển giao tin cậy qua giao thức này.</p>
 	</div>`
 

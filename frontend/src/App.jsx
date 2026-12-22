@@ -9,6 +9,7 @@ import BlackWhiteList from './pages/BlackWhiteList';
 import CustomRules from './pages/CustomRules';
 import RecaptchaBot from './pages/RecaptchaBot';
 import TelegramSettings from './pages/TelegramSettings';
+import ModuleHub from './pages/ModuleHub';
 import Settings from './pages/Settings';
 import WebTerminal from './pages/WebTerminal';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -421,6 +422,8 @@ const isValidIPOrCIDR = (val) => {
     rules: t('hdr_title_rules'),
     bot: t('hdr_title_bot'),
     telegram: t('hdr_title_telegram'),
+    modules: t('hdr_title_modules'),
+    terminal: 'Web Terminal CLI · DLU WAF',
     settings: t('hdr_title_settings'),
   };
 
@@ -525,6 +528,7 @@ const isValidIPOrCIDR = (val) => {
               onTest={handleTestTelegram}
             />
           )}
+          {activeTab === 'modules' && <ModuleHub showToast={showToast} />}
           {activeTab === 'terminal' && <WebTerminal />}
           {activeTab === 'settings' && <Settings />}
           </ErrorBoundary>

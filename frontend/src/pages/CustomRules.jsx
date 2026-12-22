@@ -523,7 +523,7 @@ export default function CustomRules() {
   const handleExportModSecConf = () => {
     const lines = [
       '# =========================================================',
-      '# aaWAF Enterprise - Coraza ModSecurity Custom Rules Export',
+      '# DLU WAF Enterprise - Coraza ModSecurity Custom Rules Export',
       `# Exported At: ${new Date().toISOString()}`,
       `# Total Active Rules: ${activeCount}`,
       '# =========================================================\n',

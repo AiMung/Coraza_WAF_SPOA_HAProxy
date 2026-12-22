@@ -338,6 +338,23 @@ func InitDB(dbPath string) {
 		enabled INTEGER NOT NULL DEFAULT 1,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+	CREATE TABLE IF NOT EXISTS waf_modules (
+		id TEXT PRIMARY KEY,
+		slot TEXT NOT NULL,
+		name TEXT NOT NULL,
+		version TEXT NOT NULL DEFAULT '1.0.0',
+		author TEXT NOT NULL DEFAULT 'DLU WAF Open-Source',
+		description TEXT DEFAULT '',
+		driver TEXT NOT NULL DEFAULT 'builtin',
+		endpoint TEXT DEFAULT '',
+		repo_url TEXT DEFAULT '',
+		contract TEXT DEFAULT '',
+		config_json TEXT DEFAULT '{}',
+		is_active INTEGER NOT NULL DEFAULT 0,
+		is_builtin INTEGER NOT NULL DEFAULT 1,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_waf_modules_slot ON waf_modules(slot);
 	CREATE INDEX IF NOT EXISTS idx_geo_country ON geo_rules(country_code);
 	CREATE INDEX IF NOT EXISTS idx_attack_logs_id_desc ON attack_logs(id DESC);
 	CREATE INDEX IF NOT EXISTS idx_attack_logs_timestamp ON attack_logs(timestamp);

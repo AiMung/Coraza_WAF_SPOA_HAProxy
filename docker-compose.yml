@@ -73,6 +73,8 @@ services:
       - backend-data:/app/data
       - ./backend/data/GeoLite2-City.mmdb:/app/data/GeoLite2-City.mmdb:ro
       - ./frontend/dist:/app/frontend:ro
+      - ./landing:/app/landing:ro
+      - ./releases:/app/releases:ro
       - ./haproxy/rules:/app/rules:rw
       - ./haproxy/haproxy.cfg:/app/haproxy/haproxy.cfg:rw
       - ./haproxy/certs:/app/certs:rw
