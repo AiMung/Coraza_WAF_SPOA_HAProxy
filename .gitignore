@@ -14,6 +14,10 @@ backend/server
 backend/waf-backend
 *INITIAL_ADMIN_CREDENTIALS.txt
 *.tar.gz
+*.docx
+*.doc
+*.pptx
+*.ppt
 *.swp
 *.swo
 .DS_Store
