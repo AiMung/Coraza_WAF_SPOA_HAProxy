@@ -41,8 +41,137 @@ export default function ModuleHub({ showToast }) {
   const [adapterModal, setAdapterModal] = useState({ open: false, provider: '', config: '', loading: false });
   const [showContractModal, setShowContractModal] = useState(false);
 
+  // OWASP CRS Lifecycle Updater State
+  const [crsStatus, setCrsStatus] = useState(null);
+  const [crsLatest, setCrsLatest] = useState(null);
+  const [crsHasUpdate, setCrsHasUpdate] = useState(false);
+  const [crsChecking, setCrsChecking] = useState(false);
+  const [crsUpdating, setCrsUpdating] = useState(false);
+  const [crsRollingBack, setCrsRollingBack] = useState('');
+  const [crsTargetTag, setCrsTargetTag] = useState('');
+
+  // Dry-Run HAProxy Validator & Git-style Rule Versioning / Diff State
+  const [dryRunResult, setDryRunResult] = useState(null);
+  const [dryRunLoading, setDryRunLoading] = useState(false);
+  const [ruleVersions, setRuleVersions] = useState([]);
+  const [diffModal, setDiffModal] = useState({ open: false, version: null, previousId: 0, diff: [], loading: false });
+
   const notify = (msg, kind = 'ok') => {
     if (typeof showToast === 'function') showToast(msg, kind);
+  };
+
+  const fetchCRSStatus = useCallback(async () => {
+    try {
+      const data = await wafApi.getCRSStatus();
+      setCrsStatus(data);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const fetchRuleVersions = useCallback(async () => {
+    try {
+      const res = await wafApi.getRuleVersions();
+      setRuleVersions(res?.versions || []);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const handleDryRunHAProxy = async () => {
+    try {
+      setDryRunLoading(true);
+      const res = await wafApi.validateHAProxyConfig();
+      setDryRunResult({ ok: true, message: res?.message || 'Configuration file is valid' });
+      notify('HAProxy Dry-Run PASS: Cấu hình hợp lệ 100%!');
+    } catch (e) {
+      setDryRunResult({ ok: false, message: e.message || String(e) });
+      notify('HAProxy Dry-Run FAIL: ' + (e.message || e), 'err');
+    } finally {
+      setDryRunLoading(false);
+    }
+  };
+
+  const handleOpenDiff = async (versionId) => {
+    setDiffModal({ open: true, version: null, previousId: 0, diff: [], loading: true });
+    try {
+      const res = await wafApi.getRuleVersionDiff(versionId);
+      setDiffModal({
+        open: true,
+        version: res?.version || null,
+        previousId: res?.previous_id || 0,
+        diff: res?.diff || [],
+        loading: false,
+      });
+    } catch (e) {
+      setDiffModal({ open: false, version: null, previousId: 0, diff: [], loading: false });
+      notify('Không tải được diff: ' + (e.message || e), 'err');
+    }
+  };
+
+  const handleRestoreVersion = async (versionId) => {
+    if (isAuditor) return;
+    try {
+      const res = await wafApi.restoreRuleVersion(versionId);
+      notify(res?.message || 'Đã khôi phục phiên bản rule!');
+      setDiffModal({ open: false, version: null, previousId: 0, diff: [], loading: false });
+      await fetchRuleVersions();
+    } catch (e) {
+      notify('Lỗi khôi phục rule: ' + (e.message || e), 'err');
+    }
+  };
+
+  const handleCheckCRSUpdate = async () => {
+    try {
+      setCrsChecking(true);
+      const res = await wafApi.checkCRSUpdate();
+      setCrsLatest(res?.latest || null);
+      setCrsHasUpdate(Boolean(res?.has_update));
+      if (res?.latest?.tag_name) {
+        setCrsTargetTag(res.latest.tag_name);
+      }
+      if (res?.has_update) {
+        notify(`Có bản OWASP CRS mới: ${res.latest.tag_name} (đang dùng ${res.current_version})!`);
+      } else {
+        notify(`OWASP CRS đang ở phiên bản mới nhất (${res?.current_version || 'v4.9.0'}).`);
+      }
+    } catch (e) {
+      notify('Không kiểm tra được bản cập nhật CRS: ' + (e.message || e), 'err');
+    } finally {
+      setCrsChecking(false);
+    }
+  };
+
+  const handleUpdateCRS = async (tag = '') => {
+    if (isAuditor) {
+      notify('Tài khoản Auditor chỉ có quyền xem.', 'err');
+      return;
+    }
+    try {
+      setCrsUpdating(true);
+      const res = await wafApi.updateCRS(tag || crsTargetTag);
+      notify(res?.message || 'Đã cập nhật OWASP CRS thành công!');
+      setCrsHasUpdate(false);
+      await fetchCRSStatus();
+    } catch (e) {
+      notify('Lỗi cập nhật CRS: ' + (e.message || e), 'err');
+    } finally {
+      setCrsUpdating(false);
+    }
+  };
+
+  const handleRollbackCRS = async (filename) => {
+    if (isAuditor) return;
+    try {
+      setCrsRollingBack(filename);
+      const res = await wafApi.rollbackCRS(filename);
+      notify(res?.message || 'Đã rollback OWASP CRS thành công!');
+      await fetchCRSStatus();
+    } catch (e) {
+      notify('Lỗi rollback CRS: ' + (e.message || e), 'err');
+    } finally {
+      setCrsRollingBack('');
+    }
   };
 
   const fetchModules = useCallback(async () => {
@@ -64,7 +193,9 @@ export default function ModuleHub({ showToast }) {
 
   useEffect(() => {
     fetchModules();
-  }, [fetchModules]);
+    fetchCRSStatus();
+    fetchRuleVersions();
+  }, [fetchModules, fetchCRSStatus, fetchRuleVersions]);
 
   const handleSwitch = async (mod) => {
     if (isAuditor) {
@@ -205,6 +336,48 @@ export default function ModuleHub({ showToast }) {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <button
             type="button"
+            onClick={() => window.open(`${window.location.protocol}//${window.location.hostname}:3000`, '_blank', 'noopener,noreferrer')}
+            style={{
+              padding: '9px 14px',
+              borderRadius: '8px',
+              border: '1px solid rgba(251, 146, 60, 0.45)',
+              background: 'rgba(234, 88, 12, 0.18)',
+              color: '#fdba74',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+            }}
+          >
+            <i className="fa-solid fa-chart-line"></i>
+            <span>Mở Grafana</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.open(`${window.location.protocol}//${window.location.hostname}:9090`, '_blank', 'noopener,noreferrer')}
+            style={{
+              padding: '9px 14px',
+              borderRadius: '8px',
+              border: '1px solid rgba(56, 189, 248, 0.4)',
+              background: 'rgba(14, 165, 233, 0.16)',
+              color: '#7dd3fc',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+            }}
+          >
+            <i className="fa-solid fa-fire"></i>
+            <span>Prometheus</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowContractModal(true)}
             style={{
               padding: '9px 16px',
@@ -246,6 +419,383 @@ export default function ModuleHub({ showToast }) {
               <i className="fa-solid fa-plug-circle-plus"></i>
               <span>+ Cắm Module Mới</span>
             </button>
+          )}
+        </div>
+      </div>
+
+      {/* OWASP CRS Lifecycle Updater (Backup + Hot Swap + 1-Click Rollback) */}
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: '14px',
+          border: crsHasUpdate ? '2px solid #f59e0b' : '1px solid #cbd5e1',
+          boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            padding: '16px 20px',
+            background: crsHasUpdate ? '#fffbeb' : '#f8fafc',
+            borderBottom: '1px solid #e2e8f0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '10px',
+                background: crsHasUpdate ? '#fef3c7' : '#dcfce7',
+                color: crsHasUpdate ? '#b45309' : '#15803d',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '18px',
+              }}
+            >
+              <i className="fa-solid fa-rotate"></i>
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
+                  OWASP CRS Lifecycle Updater (Cập Nhật &amp; Rollback Bộ Luật Gốc)
+                </span>
+                <span style={{ background: '#e0e7ff', color: '#4338ca', padding: '2px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 800 }}>
+                  Đang chạy: {crsStatus?.current_version || 'v4.9.0'} ({crsStatus?.rules_count ?? 0} file luật)
+                </span>
+                {crsHasUpdate && crsLatest && (
+                  <span style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fcd34d', padding: '2px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 800 }}>
+                    Có bản mới: {crsLatest.tag_name}
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: '12px', color: '#475569', marginTop: '3px' }}>
+                Tải bản phát hành mới từ GitHub <code>coreruleset/coreruleset</code>, tự động sao lưu bản cũ trước khi nạp nóng — giữ nguyên 100% <code>custom_rules.conf</code> &amp; <code>exclusions.conf</code>.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={handleCheckCRSUpdate}
+              disabled={crsChecking || crsUpdating}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <i className={`fa-solid ${crsChecking ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-down'}`} style={{ color: '#2563eb' }}></i>
+              <span>{crsChecking ? 'Đang kiểm tra...' : 'Kiểm Tra Bản Mới'}</span>
+            </button>
+
+            {!isAuditor && (
+              <>
+                <input
+                  type="text"
+                  value={crsTargetTag}
+                  onChange={(e) => setCrsTargetTag(e.target.value)}
+                  placeholder="Tag (vd: v4.11.0)"
+                  style={{
+                    width: '130px',
+                    padding: '7px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '12px',
+                    fontFamily: 'monospace',
+                    background: '#ffffff',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleUpdateCRS(crsTargetTag)}
+                  disabled={crsUpdating}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: crsHasUpdate ? '#d97706' : '#059669',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <i className={`fa-solid ${crsUpdating ? 'fa-spinner fa-spin' : 'fa-arrow-up-from-bracket'}`}></i>
+                  <span>{crsUpdating ? 'Đang cập nhật...' : 'Cập Nhật & Backup'}</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {(crsLatest?.body || (crsStatus?.backups && crsStatus.backups.length > 0)) && (
+          <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {crsLatest && (
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 14px', fontSize: '12px', color: '#334155' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', flexWrap: 'wrap', gap: '6px' }}>
+                  <strong>Release mới nhất trên GitHub: {crsLatest.name || crsLatest.tag_name}</strong>
+                  <a href={crsLatest.html_url} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>
+                    Xem Changelog ↗
+                  </a>
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#64748b', whiteSpace: 'pre-line', maxHeight: '80px', overflow: 'auto' }}>
+                  {crsLatest.body || 'Không có mô tả.'}
+                </div>
+              </div>
+            )}
+
+            {crsStatus?.backups && crsStatus.backups.length > 0 && (
+              <div>
+                <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginBottom: '6px' }}>
+                  Bản Sao Lưu CRS (Rollback 1-Chạm)
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {crsStatus.backups.slice(0, 5).map((bk) => (
+                    <div
+                      key={bk.filename}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                        padding: '8px 12px',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        background: '#ffffff',
+                        fontSize: '12px',
+                      }}
+                    >
+                      <div>
+                        <code style={{ fontWeight: 700, color: '#0f172a' }}>{bk.filename}</code>
+                        <span style={{ marginLeft: '8px', color: '#64748b' }}>
+                          ({bk.version} · {Math.max(1, Math.round(bk.size_bytes / 1024))} KB)
+                        </span>
+                      </div>
+                      {!isAuditor && (
+                        <button
+                          type="button"
+                          onClick={() => handleRollbackCRS(bk.filename)}
+                          disabled={crsRollingBack === bk.filename}
+                          style={{
+                            padding: '5px 12px',
+                            borderRadius: '6px',
+                            border: '1px solid #fecaca',
+                            background: '#fef2f2',
+                            color: '#b91c1c',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          <i className={`fa-solid ${crsRollingBack === bk.filename ? 'fa-spinner fa-spin' : 'fa-clock-rotate-left'}`}></i>
+                          <span>Rollback</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Dry-Run HAProxy Validator & Git-style Rule Versioning / Diff */}
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: '14px',
+          border: '1px solid #cbd5e1',
+          boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            padding: '14px 20px',
+            background: '#f8fafc',
+            borderBottom: '1px solid #e2e8f0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                background: '#ede9fe',
+                color: '#6d28d9',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '17px',
+              }}
+            >
+              <i className="fa-solid fa-code-compare"></i>
+            </div>
+            <div>
+              <div style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
+                Dry-Run HAProxy Validator &amp; Lịch Sử Phiên Bản Rule (Git-style Diff)
+              </div>
+              <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>
+                Kiểm tra cú pháp <code>haproxy -c -f</code> an toàn trước khi <code>SIGHUP</code> · Xem diff xanh/đỏ &amp; khôi phục snapshot <code>custom_rules.conf</code> / <code>exclusions.conf</code>.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleDryRunHAProxy}
+              disabled={dryRunLoading}
+              style={{
+                padding: '7px 14px',
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                background: '#ecfdf5',
+                color: '#047857',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <i className={`fa-solid ${dryRunLoading ? 'fa-spinner fa-spin' : 'fa-circle-check'}`}></i>
+              <span>{dryRunLoading ? 'Đang kiểm tra...' : 'Kiểm Tra Cú Pháp (Dry-Run)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={fetchRuleVersions}
+              style={{
+                padding: '7px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#334155',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <i className="fa-solid fa-rotate"></i>
+            </button>
+          </div>
+        </div>
+
+        <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {dryRunResult && (
+            <div
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontFamily: 'monospace',
+                background: dryRunResult.ok ? '#ecfdf5' : '#fef2f2',
+                color: dryRunResult.ok ? '#065f46' : '#991b1b',
+                border: `1px solid ${dryRunResult.ok ? '#a7f3d0' : '#fecaca'}`,
+              }}
+            >
+              <b>{dryRunResult.ok ? 'PASS' : 'FAIL'}:</b> {dryRunResult.message}
+            </div>
+          )}
+
+          {ruleVersions.length === 0 ? (
+            <div style={{ fontSize: '12.5px', color: '#64748b' }}>
+              Chưa có snapshot nào. Snapshot sẽ tự động được lưu mỗi khi bạn thêm/sửa <code>Custom Rules</code> hoặc <code>Rule Exclusions</code>.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {ruleVersions.slice(0, 8).map((v) => (
+                <div
+                  key={v.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <code style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px', fontWeight: 800, color: '#4f46e5' }}>
+                      #{v.id} · {v.checksum}
+                    </code>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>{v.target_file}</span>
+                    <span style={{ color: '#475569' }}>{v.summary}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDiff(v.id)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        border: '1px solid #c7d2fe',
+                        background: '#eef2ff',
+                        color: '#4338ca',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <i className="fa-solid fa-code-compare" style={{ marginRight: '4px' }}></i>Xem Diff
+                    </button>
+                    {!isAuditor && (
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreVersion(v.id)}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          border: '1px solid #fecaca',
+                          background: '#fef2f2',
+                          color: '#b91c1c',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Khôi Phục
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -807,6 +1357,98 @@ export default function ModuleHub({ showToast }) {
             <pre style={{ margin: 0, padding: '16px 20px', overflow: 'auto', fontSize: '12px', fontFamily: 'monospace', lineHeight: 1.55, color: '#a5f3fc' }}>
               {adapterModal.loading ? 'Đang kết xuất cấu hình...' : adapterModal.config}
             </pre>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Git-style Rule Version Diff */}
+      {diffModal.open && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.78)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '16px',
+          }}
+          onClick={() => setDiffModal({ open: false, version: null, previousId: 0, diff: [], loading: false })}
+        >
+          <div
+            style={{
+              background: '#0f172a',
+              color: '#e2e8f0',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '820px',
+              maxHeight: '85vh',
+              display: 'flex',
+              flexDirection: 'column',
+              border: '1px solid rgba(129, 140, 248, 0.4)',
+              overflow: 'hidden',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid #1e293b', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: '#f8fafc' }}>
+                  Git-style Diff · {diffModal.version?.target_file} (#{diffModal.version?.id} · {diffModal.version?.checksum})
+                </h3>
+                <div style={{ fontSize: '11.5px', color: '#94a3b8', marginTop: '2px' }}>
+                  So sánh với phiên bản {diffModal.previousId ? `#${diffModal.previousId}` : 'trống ban đầu'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {!isAuditor && diffModal.version && (
+                  <button
+                    type="button"
+                    onClick={() => handleRestoreVersion(diffModal.version.id)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      background: '#dc2626',
+                      color: '#fff',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Khôi Phục Bản Này
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDiffModal({ open: false, version: null, previousId: 0, diff: [], loading: false })}
+                  style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '18px', cursor: 'pointer' }}
+                >
+                  <i className="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            </div>
+            <div style={{ padding: '12px 16px', overflow: 'auto', fontFamily: 'monospace', fontSize: '12px', lineHeight: 1.55 }}>
+              {diffModal.loading ? (
+                <div style={{ color: '#94a3b8' }}>Đang tính toán diff...</div>
+              ) : (
+                diffModal.diff.map((line, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      whiteSpace: 'pre-wrap',
+                      padding: '1px 8px',
+                      borderRadius: '3px',
+                      background: line.type === 'add' ? 'rgba(16,185,129,0.16)' : line.type === 'del' ? 'rgba(239,68,68,0.18)' : 'transparent',
+                      color: line.type === 'add' ? '#6ee7b7' : line.type === 'del' ? '#fca5a5' : '#cbd5e1',
+                    }}
+                  >
+                    {line.type === 'add' ? '+ ' : line.type === 'del' ? '- ' : '  '}
+                    {line.text}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}

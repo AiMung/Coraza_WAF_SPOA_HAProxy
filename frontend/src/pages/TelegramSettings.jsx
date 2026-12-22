@@ -41,11 +41,26 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
   const [testingSlack, setTestingSlack] = useState(false);
 
   useEffect(() => {
-    if (telegramConfig) {
+    if (telegramConfig && (telegramConfig.bot_token || telegramConfig.chat_id || typeof telegramConfig.enabled === 'boolean')) {
       setToken(telegramConfig.bot_token || '');
       setChatId(telegramConfig.chat_id || '');
-      setEnabled(telegramConfig.enabled || false);
+      setEnabled(Boolean(telegramConfig.enabled));
     }
+  }, [telegramConfig]);
+
+  useEffect(() => {
+    // Always fetch latest Telegram settings directly so values never appear wiped after login/navigation
+    wafApi
+      .telegram()
+      .then((cfg) => {
+        if (cfg) {
+          setToken(cfg.bot_token || '');
+          setChatId(cfg.chat_id || '');
+          setEnabled(Boolean(cfg.enabled));
+        }
+      })
+      .catch(() => { });
+
     // Load email settings
     wafApi
       .emailSettings()
@@ -59,7 +74,7 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
           setRecipient(cfg.recipient || '');
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // Load webhook settings (Discord & Slack)
     wafApi
@@ -72,8 +87,8 @@ export default function TelegramSettings({ telegramConfig, onSave, onTest }) {
           setSlackEnabled(cfg.slack_enabled || false);
         }
       })
-      .catch(() => {});
-  }, [telegramConfig]);
+      .catch(() => { });
+  }, []);
 
   const showToast = (ok, msg) => {
     setToast({ ok, msg });

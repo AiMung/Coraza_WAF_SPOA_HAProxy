@@ -21,12 +21,13 @@ import (
 )
 
 var (
-	tgMu         sync.RWMutex
-	tgConfig     database.TelegramConfig
-	lastAlert    time.Time
-	botCancelCtx context.CancelFunc
-	botRunning   bool
-	botMu        sync.Mutex
+	tgMu           sync.RWMutex
+	tgConfig       database.TelegramConfig
+	lastAlert      time.Time
+	lastAlertByKey = make(map[string]time.Time)
+	botCancelCtx   context.CancelFunc
+	botRunning     bool
+	botMu          sync.Mutex
 )
 
 type InlineKeyboardButton struct {
@@ -321,13 +322,24 @@ func SendAttackAlert(logItem database.AttackLog) {
 		return
 	}
 
-	// Debounce / rate limit
+	// Smart per-signature deduplication: allow different attack types/rules/IPs immediately,
+	// only suppress identical repeated spam (same IP + attack type + rule ID within 5s).
+	alertKey := fmt.Sprintf("%s|%s|%d", logItem.ClientIP, logItem.AttackType, logItem.RuleID)
+	now := time.Now()
 	tgMu.Lock()
-	if time.Since(lastAlert) < 2*time.Second {
+	if prev, ok := lastAlertByKey[alertKey]; ok && now.Sub(prev) < 5*time.Second {
 		tgMu.Unlock()
 		return
 	}
-	lastAlert = time.Now()
+	lastAlertByKey[alertKey] = now
+	lastAlert = now
+	if len(lastAlertByKey) > 500 {
+		for k, ts := range lastAlertByKey {
+			if now.Sub(ts) > 1*time.Minute {
+				delete(lastAlertByKey, k)
+			}
+		}
+	}
 	tgMu.Unlock()
 
 	geo := LookupGeoIP(logItem.ClientIP)
@@ -344,7 +356,7 @@ func SendAttackAlert(logItem database.AttackLog) {
 	safeTimestamp := html.EscapeString(logItem.Timestamp)
 
 	msg := fmt.Sprintf(
-		"🚨 <b>[CORAZA WAF ALERT] Phát Hiện Tấn Công!</b>\n\n"+
+		"🚨 <b>[DLU WAF ALERT] Phát Hiện Tấn Công!</b>\n\n"+
 			"• <b>Loại tấn công:</b> <code>%s</code>\n"+
 			"• <b>IP Nguồn:</b> <code>%s</code> (%s %s)\n"+
 			"• <b>Hành động:</b> ⛔ <b>%s (403 Forbidden)</b>\n"+

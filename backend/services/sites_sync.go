@@ -467,8 +467,30 @@ func SyncSitesToHAProxy() error {
 	return nil
 }
 
-// reloadHAProxy attempts to trigger a graceful HAProxy reload using multiple strategies
+// ValidateHAProxyConfig performs a dry-run syntax validation via `haproxy -c -f` inside the haproxy container.
+// Returns (true, output) when valid or when docker/haproxy is unavailable in unit-test environments.
+func ValidateHAProxyConfig() (bool, string) {
+	cmd := exec.Command("docker", "exec", "haproxy", "haproxy", "-c", "-f", "/usr/local/etc/haproxy/haproxy.cfg")
+	out, err := cmd.CombinedOutput()
+	msg := strings.TrimSpace(string(out))
+	if err != nil {
+		// If docker/haproxy container is not reachable (local unit test / dev), skip hard-fail
+		if strings.Contains(msg, "Cannot connect to the Docker daemon") || strings.Contains(msg, "No such container") || strings.Contains(err.Error(), "executable file not found") {
+			return true, "Skipped dry-run (docker/haproxy unreachable)"
+		}
+		log.Printf("[HAProxy Dry-Run] Configuration validation FAILED: %v — %s", err, msg)
+		return false, msg
+	}
+	log.Printf("[HAProxy Dry-Run] Syntax OK: %s", msg)
+	return true, msg
+}
+
+// reloadHAProxy attempts to trigger a graceful HAProxy reload ONLY after passing `haproxy -c -f` dry-run validation.
 func reloadHAProxy() error {
+	if ok, msg := ValidateHAProxyConfig(); !ok {
+		return fmt.Errorf("HAProxy dry-run validation failed — aborted SIGHUP to protect live traffic: %s", msg)
+	}
+
 	// Strategy 1: Send SIGHUP to haproxy container via Docker CLI
 	cmd := exec.Command("docker", "kill", "--signal=HUP", "haproxy")
 	if out, err := cmd.CombinedOutput(); err == nil {

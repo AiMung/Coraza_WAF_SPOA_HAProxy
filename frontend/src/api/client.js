@@ -203,5 +203,15 @@ export const wafApi = {
   deleteModule: (id) => apiSend(`/modules/${encodeURIComponent(id)}`, 'DELETE'),
   testModule: (id, endpoint = '') => apiSend('/modules/test', 'POST', { id, endpoint }),
   getAdapterConfig: (provider) => apiGet(`/modules/adapter-config?provider=${encodeURIComponent(provider)}`),
+  // OWASP CRS Lifecycle Updater (Backup & 1-Click Rollback)
+  getCRSStatus: () => apiGet('/crs/status'),
+  checkCRSUpdate: () => apiGet('/crs/check-update'),
+  updateCRS: (version = '') => apiSend('/crs/update', 'POST', { version }),
+  rollbackCRS: (filename) => apiSend('/crs/rollback', 'POST', { filename }),
+  // Dry-Run HAProxy Validator & Git-style Rule Versioning / Diff
+  validateHAProxyConfig: () => apiGet('/settings/validate-haproxy'),
+  getRuleVersions: (file = '') => apiGet(`/rule-versions${file ? `?file=${encodeURIComponent(file)}` : ''}`),
+  getRuleVersionDiff: (id) => apiGet(`/rule-versions/diff?id=${encodeURIComponent(id)}`),
+  restoreRuleVersion: (id) => apiSend('/rule-versions/restore', 'POST', { id }),
 };
 

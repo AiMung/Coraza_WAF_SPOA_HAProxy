@@ -86,6 +86,8 @@ func SyncRuleExclusionsToFile() error {
 		count++
 	}
 
+	RecordRuleSnapshot("exclusions.conf", sb.String(), fmt.Sprintf("Synced %d enabled CRS exclusions", count), "system")
+
 	// Write candidate paths
 	candidates := []string{
 		"/etc/coraza-spoa/rules/exclusions.conf",

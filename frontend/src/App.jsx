@@ -170,12 +170,14 @@ export default function App() {
     loadTelegram();
   }, [loadStats, loadLogs, loadIPRules, loadRules, loadTelegram]);
 
-  // Always refresh full logs whenever navigating to the logs tab
+  // Always refresh full logs whenever navigating to the logs tab, and Telegram config on telegram tab
   useEffect(() => {
     if (activeTab === 'logs') {
       loadLogs('', '', '', 500);
+    } else if (activeTab === 'telegram') {
+      loadTelegram();
     }
-  }, [activeTab, loadLogs]);
+  }, [activeTab, loadLogs, loadTelegram]);
 
   useEffect(() => {
     let socket = null;

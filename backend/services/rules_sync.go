@@ -74,6 +74,7 @@ func SyncCustomRulesToFile() error {
 	}
 
 	content := sb.String()
+	RecordRuleSnapshot("custom_rules.conf", content, fmt.Sprintf("Synced %d enabled custom rules", count), "system")
 
 	targetPaths := []string{
 		"/etc/coraza-spoa/rules/custom_rules.conf",

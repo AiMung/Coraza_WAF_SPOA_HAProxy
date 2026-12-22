@@ -259,7 +259,22 @@ func main() {
 		api.DELETE("/modules/:id", handlers.DeleteCustomModule)
 		api.POST("/modules/test", handlers.TestModuleHealth)
 		api.GET("/modules/adapter-config", handlers.ExportEdgeAdapterConfig)
+
+		// OWASP CRS Lifecycle Updater (Check, Backup, Update, 1-Click Rollback)
+		api.GET("/crs/status", handlers.GetCRSStatusHandler)
+		api.GET("/crs/check-update", handlers.CheckCRSUpdateHandler)
+		api.POST("/crs/update", handlers.UpdateCRSHandler)
+		api.POST("/crs/rollback", handlers.RollbackCRSHandler)
+
+		// Dry-Run HAProxy Validator & Git-style Rule Versioning / Diff
+		api.GET("/settings/validate-haproxy", handlers.ValidateHAProxyConfigHandler)
+		api.GET("/rule-versions", handlers.ListRuleVersionsHandler)
+		api.GET("/rule-versions/diff", handlers.DiffRuleVersionHandler)
+		api.POST("/rule-versions/restore", handlers.RestoreRuleVersionHandler)
 	}
+
+	// Prometheus Metrics Endpoint (ready for Grafana scrape)
+	r.GET("/metrics", handlers.PrometheusMetricsHandler)
 
 	// Browser Challenge Page (Cloudflare / DLU WAF Challenge)
 	r.GET("/waf-challenge", handlers.ServeChallengePage)

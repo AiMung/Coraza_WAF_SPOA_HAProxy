@@ -354,6 +354,16 @@ func InitDB(dbPath string) {
 		is_builtin INTEGER NOT NULL DEFAULT 1,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+	CREATE TABLE IF NOT EXISTS rule_versions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		target_file TEXT NOT NULL,
+		content TEXT NOT NULL,
+		checksum TEXT NOT NULL,
+		summary TEXT DEFAULT '',
+		author TEXT DEFAULT 'system',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_rule_versions_target ON rule_versions(target_file, id DESC);
 	CREATE INDEX IF NOT EXISTS idx_waf_modules_slot ON waf_modules(slot);
 	CREATE INDEX IF NOT EXISTS idx_geo_country ON geo_rules(country_code);
 	CREATE INDEX IF NOT EXISTS idx_attack_logs_id_desc ON attack_logs(id DESC);

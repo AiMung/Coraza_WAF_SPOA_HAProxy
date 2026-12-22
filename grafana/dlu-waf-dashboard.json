@@ -1,0 +1,56 @@
+{
+  "title": "DLU WAF Enterprise — Prometheus SOC Overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Total Attacks Blocked",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "expr": "dlu_waf_attacks_total", "legendFormat": "Attacks" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "HTTP 403 WAF Blocks",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "targets": [{ "expr": "dlu_waf_blocked_requests_total{status=\"403\"}", "legendFormat": "403" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "HTTP 429 Rate-Limit Blocks",
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "targets": [{ "expr": "dlu_waf_blocked_requests_total{status=\"429\"}", "legendFormat": "429" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Active Protected Sites",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "targets": [{ "expr": "dlu_waf_protected_sites_active", "legendFormat": "Sites" }]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Blocked Requests Rate (403 vs 429)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "targets": [
+        { "expr": "rate(dlu_waf_blocked_requests_total{status=\"403\"}[1m])", "legendFormat": "403/s" },
+        { "expr": "rate(dlu_waf_blocked_requests_total{status=\"429\"}[1m])", "legendFormat": "429/s" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Host CPU & Memory Utilization (%)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "targets": [
+        { "expr": "dlu_waf_host_cpu_percent", "legendFormat": "CPU %" },
+        { "expr": "dlu_waf_host_memory_percent", "legendFormat": "RAM %" }
+      ]
+    }
+  ]
+}
